@@ -366,6 +366,18 @@ public class NetBirdAdapter {
         return self.client.isLoginRequired()
     }
 
+    /// Re-read system DNS and push them to the Go DNS server.
+    /// Call this when the network path changes (e.g. WiFi ↔ cellular).
+    public func refreshHostDNS() {
+        let dnsList = SystemDNSResolver.getSystemDNSServers()
+        do {
+            try self.client.onUpdatedHostDNS(dnsList)
+            adapterLogger.info("refreshHostDNS: updated host DNS servers")
+        } catch {
+            adapterLogger.error("refreshHostDNS: failed to update host DNS - \(error.localizedDescription)")
+        }
+    }
+
     /// Legacy synchronous login - returns URL string directly
     /// Used by iOS which opens Safari
     public func login() -> String {

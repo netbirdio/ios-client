@@ -278,6 +278,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
             networkChangeWorkItem = workItem
             monitorQueue.asyncAfter(deadline: .now() + 1.0, execute: workItem)
+        } else {
+            // Network is still up and same type — DNS servers may still have changed
+            // (e.g. roaming between WiFi access points). Push fresh system DNS.
+            adapter?.refreshHostDNS()
         }
 
         // Update current network type only if known
