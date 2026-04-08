@@ -353,7 +353,8 @@ public class NetBirdAdapter {
                     EnvVarPackager.getEnvironmentVariables(defaults: $0)
                 }
 
-                try self.client.run(fd, interfaceName: ifName, envList: envList)
+                let dnsList = SystemDNSResolver.getSystemDNSServers()
+                try self.client.run(fd, interfaceName: ifName, dns: dnsList, envList: envList)
             } catch {
                 completionHandler(NSError(domain: "io.netbird.NetbirdNetworkExtension", code: 1001, userInfo: [NSLocalizedDescriptionKey: "Netbird client startup failed."]))
                 self.stop()
