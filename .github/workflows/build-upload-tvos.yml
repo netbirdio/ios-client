@@ -24,7 +24,7 @@ on:
         description: 'Upload to App Store Connect (false = build only)'
 
 concurrency:
-  group: build-upload-tvos-${{ inputs.ref }}
+  group: build-upload-tvos-${{ github.workflow }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -45,18 +45,20 @@ jobs:
           path: ios-client
           submodules: recursive
 
-      - name: Fetch netbird tags
+      - name: Fetch netbird history and tags
         working-directory: ios-client/netbird-core
-        run: git fetch --tags
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --unshallow --tags
+          else
+            git fetch --tags
+          fi
 
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version-file: 'ios-client/netbird-core/go.mod'
           cache-dependency-path: ios-client/netbird-core/go.sum
-
-      - name: Install gomobile-netbird
-        run: GOPROXY=direct go install github.com/netbirdio/gomobile-tvos-fork/cmd/gomobile-netbird@latest
 
       - name: Build NetBirdSDK xcframework
         working-directory: ios-client

@@ -11,7 +11,6 @@ struct RouteCard: View {
     @ObservedObject var route: RoutesSelectionInfo
     @Binding var selectedRouteId: UUID?
     @State var orientationTop: Bool
-    @ObservedObject var peerViewModel: PeerViewModel
     @ObservedObject var routeViewModel: RoutesViewModel
     
     @State private var tooltipSize: CGSize = .zero
@@ -20,10 +19,6 @@ struct RouteCard: View {
     var body: some View {
         HStack {
             HStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(statusIndicatorColor)
-                    .frame(width: 8, height: 40)
-
                 VStack(alignment: .leading) {
                     Text(route.name)
                         .foregroundColor(Color("TextPeerCard"))
@@ -95,25 +90,6 @@ struct RouteCard: View {
             },
             alignment: .center
         )
-    }
-
-    private var statusIndicatorColor: Color {
-        guard route.selected else { return Color.gray.opacity(0.5) }
-
-        let connectedPeerRoutes = peerViewModel.peerInfo
-            .filter { $0.connStatus == "Connected" }
-            .flatMap { $0.routes }
-
-        if let network = route.network, connectedPeerRoutes.contains(network) {
-            return Color.green
-        }
-
-        let resolvedIPs = (route.domains ?? []).flatMap { $0.resolvedIPs }
-        if resolvedIPs.contains(where: connectedPeerRoutes.contains) {
-            return Color.green
-        }
-
-        return Color.yellow
     }
 
     private var routeDisplayText: String {
