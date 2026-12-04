@@ -1161,6 +1161,9 @@ class ViewModel: ObservableObject {
     }
     
     func setDisableIPv6(disabled: Bool) {
+        // The getter returns the policy value once the key is managed;
+        // committing it would overwrite the user's own choice in the profile.
+        guard !disableIPv6Managed else { return }
         let previous = self.disableIPv6
         self.disableIPv6 = disabled
         configProvider.disableIPv6 = disabled
@@ -1173,6 +1176,10 @@ class ViewModel: ObservableObject {
 
     func loadIPv6Settings() {
         self.disableIPv6 = configProvider.disableIPv6
+    }
+
+    private var disableIPv6Managed: Bool {
+        mdmRestrictions.mdm.disableIPv6 || mdmRestrictions.features.disableUpdateSettings
     }
 
     /// Whether the policy owns the remote-jobs toggle, by managing it
