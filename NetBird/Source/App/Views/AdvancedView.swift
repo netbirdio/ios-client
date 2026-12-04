@@ -151,6 +151,7 @@ struct AdvancedView: View {
             viewModel.loadRosenpassSettings()
             viewModel.loadPreSharedKey()
             viewModel.loadIPv6Settings()
+            viewModel.forceRelayConnection = viewModel.getForcedRelayConnectionEnabled()
         }
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)
