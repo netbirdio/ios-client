@@ -1212,6 +1212,9 @@ class ViewModel: ObservableObject {
         // A policy-held value is shown, not chosen: refreshing the locked
         // switch would otherwise store it as the user's own choice.
         guard !forceRelayManaged else { return }
+        // Lifting the policy puts the stored choice back on the switch; that
+        // is not a new choice and needs no reconnect.
+        guard isEnabled != storedForceRelayChoice() else { return }
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         userDefaults?.set(isEnabled, forKey: GlobalConstants.keyForceRelayConnection)
         self.forceRelayConnection = isEnabled
