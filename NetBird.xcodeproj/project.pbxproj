@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FD0000000000000000000002 /* FileDropModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000001 /* FileDropModels.swift */; };
+		FD0000000000000000000003 /* FileDropModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000001 /* FileDropModels.swift */; };
+		FD0000000000000000000004 /* FileDropModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000001 /* FileDropModels.swift */; };
+		FD0000000000000000000005 /* FileDropModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000001 /* FileDropModels.swift */; };
+		FD0000000000000000000007 /* FilesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000006 /* FilesViewModel.swift */; };
+		FD0000000000000000000009 /* iOSFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000008 /* iOSFilesView.swift */; };
+		FD0000000000000000000011 /* FileSendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000010 /* FileSendView.swift */; };
 		E2A000012F90000100000001 /* NetworkReconnectionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000002F90000100000001 /* NetworkReconnectionState.swift */; };
 		E2A000022F90000100000001 /* NetworkReconnectionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000002F90000100000001 /* NetworkReconnectionState.swift */; };
 		E2A000062F90000100000001 /* NetworkSettingsLogLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000052F90000100000001 /* NetworkSettingsLogLine.swift */; };
@@ -312,6 +319,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FD0000000000000000000001 /* FileDropModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDropModels.swift; sourceTree = "<group>"; };
+		FD0000000000000000000006 /* FilesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesViewModel.swift; sourceTree = "<group>"; };
+		FD0000000000000000000008 /* iOSFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSFilesView.swift; sourceTree = "<group>"; };
+		FD0000000000000000000010 /* FileSendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSendView.swift; sourceTree = "<group>"; };
 		E2A000032F90000100000001 /* NetworkReconnectionStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkReconnectionStateTests.swift; sourceTree = "<group>"; };
 		E2A000002F90000100000001 /* NetworkReconnectionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkReconnectionState.swift; sourceTree = "<group>"; };
 		E2A000052F90000100000001 /* NetworkSettingsLogLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSettingsLogLine.swift; sourceTree = "<group>"; };
@@ -662,6 +673,7 @@
 		50C727EA2A82479B006E898D /* NetbirdKit */ = {
 			isa = PBXGroup;
 			children = (
+				FD0000000000000000000001 /* FileDropModels.swift */,
 				978FC46F2EEDF167002D0EB8 /* AppLogger.swift */,
 				A7C0DE002F9A0001001A2B3C /* GoCrashCapture.swift */,
 				F1B292092EE0BC40001D91B8 /* GlobalConstants.swift */,
@@ -705,6 +717,7 @@
 		50E608012A7950C000BAF09B /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
+				FD0000000000000000000006 /* FilesViewModel.swift */,
 				F1258DE12ED4EE4900C0D205 /* ServerViewModel.swift */,
 				50E608122A7958B100BAF09B /* MainViewModel.swift */,
 				50D402962BD9B89300D4AC5B /* PeerViewModel.swift */,
@@ -786,6 +799,8 @@
 		A35A69207D60447AA6465276 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
+				FD0000000000000000000010 /* FileSendView.swift */,
+				FD0000000000000000000008 /* iOSFilesView.swift */,
 				8DE6A20955914E68BFADDEED /* iOSConnectionView.swift */,
 				42873052F9544A89B1408339 /* iOSPeersView.swift */,
 				C7A1CFF65CC44187912007EC /* iOSNetworksView.swift */,
@@ -1129,6 +1144,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FD0000000000000000000004 /* FileDropModels.swift in Sources */,
 				445B5F752EECAF01008932B8 /* GlobalConstants.swift in Sources */,
 				A1C3D5E92F000003001A2B3C /* WiFiOnDemandPolicy.swift in Sources */,
 				A1C3D5ED2F000007001A2B3C /* CellularOnDemandPolicy.swift in Sources */,
@@ -1173,6 +1189,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FD0000000000000000000005 /* FileDropModels.swift in Sources */,
 				44F3E3982EE2F89200C87FEC /* NetworkChangeListener.swift in Sources */,
 				44F3E38B2EE214D300C87FEC /* PacketTunnelProviderSettingsManager.swift in Sources */,
 				445B5F742EECAE4E008932B8 /* EnvVarPackager.swift in Sources */,
@@ -1203,6 +1220,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FD0000000000000000000003 /* FileDropModels.swift in Sources */,
 				50CD81632AD0595E00CF830B /* DNSManager.swift in Sources */,
 				50C5D3102BDD96CF003159BE /* RoutesSelectionDetails.swift in Sources */,
 				50C727ED2A824C10006E898D /* NetBirdAdapter.swift in Sources */,
@@ -1236,6 +1254,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FD0000000000000000000011 /* FileSendView.swift in Sources */,
+				FD0000000000000000000009 /* iOSFilesView.swift in Sources */,
+				FD0000000000000000000007 /* FilesViewModel.swift in Sources */,
+				FD0000000000000000000002 /* FileDropModels.swift in Sources */,
 				50CD84362AD82F9400CF830B /* ServerView.swift in Sources */,
 				50C5D30F2BDD96CF003159BE /* RoutesSelectionDetails.swift in Sources */,
 				50A8911D2A792A15007C48FC /* MainView.swift in Sources */,
