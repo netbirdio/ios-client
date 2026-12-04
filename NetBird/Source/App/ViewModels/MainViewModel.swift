@@ -1230,6 +1230,10 @@ class ViewModel: ObservableObject {
         #endif
         // The tvOS tunnel never receives the policy, so the device's own
         // setting is the one in effect there.
+        return storedForceRelayChoice()
+    }
+
+    private func storedForceRelayChoice() -> Bool {
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         #if os(iOS)
         userDefaults?.register(defaults: [GlobalConstants.keyForceRelayConnection: true])
