@@ -52,6 +52,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private var pendingStartGeneration: UInt = 0
 
     override func startTunnel(options: [String : NSObject]?, completionHandler: @escaping (Error?) -> Void) {
+        // Before anything else: open the settings manager's lifecycle. The OS dropped the
+        // previous tunnel's settings with its utun, so what the engine pushes now must not
+        // be skipped as a repeat of them, and nothing left over from the previous tunnel
+        // may act on this one. The session goes to the start-failure path below, which
+        // may run after the next tunnel has started.
+        let settingsSession = tunnelManager.reset()
+
         // CRITICAL: Log immediately to confirm startTunnel is being called
         // Use privacy: .public to avoid log redaction
         logger.info(">>> startTunnel: ENTRY - function was called <<<")
@@ -100,9 +107,24 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // all traffic (same pattern the iOS provider handles).
         configureLoginRequiredHandler(for: adapter)
 
-        adapter.start { error in
+        // The adapter's start callback fires again on every reconnect, and with an error
+        // whenever the engine's run loop exits — also for a restart within this tunnel, and
+        // for the previous tunnel's engine, which a stop does not wait for. Only the first
+        // report is the start outcome; only a failed start ends the tunnel without a
+        // stopTunnel and has to close the settings manager's lifecycle, for its own
+        // session alone.
+        let startReportLock = NSLock()
+        var startReported = false
+        adapter.start { [weak self] error in
+            startReportLock.lock()
+            let isStartOutcome = !startReported
+            startReported = true
+            startReportLock.unlock()
             if let error = error {
                 logger.error("startTunnel: adapter.start() failed: \(error.localizedDescription, privacy: .public)")
+                if isStartOutcome {
+                    self?.tunnelManager.suspend(session: settingsSession)
+                }
                 completionHandler(error)
             } else {
                 completionHandler(nil)
@@ -111,6 +133,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        // Close the settings manager's lifecycle before the OS can start the next tunnel in
+        // this process: the apply in flight is retired so its completion or timeout cannot
+        // reach that tunnel, and the outgoing engine's last pushes are not applied.
+        tunnelManager.suspend()
+
         // If the start was parked waiting for login (e.g. the user cancelled the auth
         // sheet), release it as cancelled so the system doesn't hang on teardown.
         failPendingStartIfParked(NSError(
@@ -118,7 +145,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             code: 1005,
             userInfo: [NSLocalizedDescriptionKey: "Login cancelled."]
         ))
-        adapter?.stop()
+        adapter?.stop(waitForExit: false)
         if let pathMonitor = self.pathMonitor {
             pathMonitor.cancel()
             self.pathMonitor = nil
@@ -332,12 +359,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     func restartClient() {
         logger.info("restartClient: Restarting client due to network change")
-        adapter?.stop()
-        adapter?.start { error in
-            if let error = error {
-                logger.error("restartClient: Error restarting client: \(error.localizedDescription)")
-            } else {
-                logger.info("restartClient: Client restarted successfully")
+        adapter?.stop { [weak self] in
+            self?.adapter?.start { error in
+                if let error = error {
+                    logger.error("restartClient: Error restarting client: \(error.localizedDescription, privacy: .public)")
+                } else {
+                    logger.info("restartClient: Client restarted successfully")
+                }
             }
         }
     }
@@ -436,7 +464,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         logger.info("initializeConfig: No config file found, initializing with management URL: \(managementURL, privacy: .public)")
 
         // Create Auth object with the management URL
-        guard let auth = NetBirdSDKNewAuth(configPath, managementURL, nil, nil) else {
+        guard let auth = NetBirdSDKNewAuth(configPath, managementURL, MDMPolicyFetcher(), nil) else {
             logger.error("initializeConfig: Failed to create Auth object")
             let data = "false".data(using: .utf8)
             completionHandler(data)
@@ -770,15 +798,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             let data = try PropertyListEncoder().encode(routeSelectionDetails)
             completionHandler(data)
         } catch {
+            // No payload, not an empty list. The app takes any answer from the core as the
+            // truth about the network map and replaces its cached routes with it, while a
+            // missing payload is a failed read that leaves the cache alone. The usual
+            // failure here is "not connected": the app's read on `.connected` arrives
+            // before the engine is reachable, and answering it with zero routes emptied
+            // the exit node selector until some view happened to read again.
             logger.error("getSelectRoutes: Error retrieving or encoding route selection details: \(error.localizedDescription)")
-            let defaultStatus = RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: [])
-            do {
-                let data = try PropertyListEncoder().encode(defaultStatus)
-                completionHandler(data)
-            } catch {
-                logger.error("getSelectRoutes: Failed to encode default route selection details: \(error.localizedDescription)")
-                completionHandler(nil)
-            }
+            completionHandler(nil)
         }
     }
 
@@ -807,16 +834,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func wake() {
-    }
-
-    func setTunnelSettings(tunnelNetworkSettings: NEPacketTunnelNetworkSettings) {
-        setTunnelNetworkSettings(tunnelNetworkSettings) { error in
-            if let error = error {
-                logger.error("setTunnelSettings: Error assigning routes: \(error.localizedDescription, privacy: .public)")
-                return
-            }
-            logger.info("setTunnelSettings: Routes set successfully.")
-        }
     }
 }
 

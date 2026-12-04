@@ -93,7 +93,7 @@ public class NetworkExtensionAdapter: ObservableObject {
     var extensionName = "NetBird"
     private let loginRetryState = LoginRetryState()
     #else
-    var extensionID = "io.netbird.app.NetbirdNetworkExtension"
+    var extensionID = "\(Bundle.main.bundleIdentifier ?? "io.netbird.app").NetbirdNetworkExtension"
     var extensionName = "NetBird Network Extension"
     #endif
 
@@ -114,9 +114,9 @@ public class NetworkExtensionAdapter: ObservableObject {
     /// Reason the last login failed, surfaced to the user. Nil when there is nothing
     /// to report.
     @Published public var loginErrorMessage: String?
-    /// Incremented on every performLogin entry. Deferred work armed for one attempt
-    /// captures the value and compares before acting, so a stale timer can never
-    /// abort a newer attempt.
+    /// Incremented on every performLogin entry and on cancelLogin. Deferred work and SDK
+    /// callbacks armed for one attempt capture the value and compare before acting, so a
+    /// stale timer or a stopped flow can never touch a newer attempt.
     public private(set) var loginAttemptToken = 0
     /// Authorization URL of the in-flight login, used to locate the SDK's loopback
     /// listener when deciding whether a closed browser means "cancelled".
@@ -319,7 +319,7 @@ public class NetworkExtensionAdapter: ObservableObject {
             #if os(tvOS)
             // Stop the system from retry-looping the tunnel while the user works through the
             // device code flow — every unattended start would fail on "login required".
-            // applyExtensionStatus re-arms On Demand once the tunnel is up again.
+            // applyStatusSideEffects re-arms On Demand once the tunnel is up again.
             // Await the save: the login starts a tunnel of its own, and a rule that is still
             // in force would race it with an unauthenticated start.
             if isOnDemandEnabled {
@@ -335,17 +335,18 @@ public class NetworkExtensionAdapter: ObservableObject {
 
             // Note: For tvOS, config initialization happens in the extension's startTunnel
             // before the needsLogin check. The extension has permission to write to App Group.
+            #if os(tvOS)
             await performLogin()
+            #else
+            let attempt = await performLogin()
 
-            #if os(iOS)
             // If performLogin() didn't open the browser, the IPC failed because the extension
             // is not running. Start the VPN connection anyway so the extension process starts,
             // detects login required, signals the main app via UserDefaults, and stays alive
             // long enough for the user to press Connect from the auth alert (which will retry
             // IPC to a still-alive extension and succeed).
-            if !self.showBrowser {
-                logger.info("loginIfRequired: IPC failed (extension not running), starting VPN to launch extension")
-                startVPNConnection()
+            if let attempt {
+                await MainActor.run { _ = self.startVPNAfterLoginIfCurrent(attempt: attempt) }
             }
             #endif
         } else {
@@ -526,7 +527,11 @@ public class NetworkExtensionAdapter: ObservableObject {
         var observer: NSObjectProtocol?
     }
 
-    private func performLogin() async {
+    /// Returns the token of the login attempt it ran (iOS), or nil (tvOS). The caller
+    /// checks the token again before acting, since a newer attempt or a cancel can take
+    /// over at any point.
+    @discardableResult
+    private func performLogin() async -> Int? {
         #if os(iOS)
         // Run the OAuth flow in the main-app process using NetBirdSDKAuth.
         // The NE extension's client context is cancelled when adapter.stop() is called
@@ -563,14 +568,15 @@ public class NetworkExtensionAdapter: ObservableObject {
         // profile's stored account and sends it as the OIDC login_hint, and the
         // management server's login flag decides whether the IdP is asked to
         // re-authenticate. Nothing here rewrites the authorize URL.
-        if let configPath = Preferences.configFile(), !configPath.isEmpty,
-           let auth = NetBirdSDKNewAuth(configPath, activeManagementURL, nil, nil) {
-            // A stale flow from an abandoned attempt would keep its loopback port
-            // bound and its WaitToken goroutine alive — stop it first.
-            self.pendingAuth?.stop()
-            self.pendingAuth = auth
-            self.loginAttemptToken += 1
-            self.loginSucceeded = false
+        var sdkAuth: NetBirdSDKAuth?
+        if let configPath = Preferences.configFile(), !configPath.isEmpty {
+            sdkAuth = NetBirdSDKNewAuth(configPath, activeManagementURL, MDMPolicyFetcher(), nil)
+        }
+        // Every attempt owns a token, an IPC-only one too. Taken on the main queue,
+        // where the SDK callbacks and cancelLogin() check it.
+        let attempt = await MainActor.run { [sdkAuth] in self.beginLoginAttempt(with: sdkAuth) }
+        let loginAttempt: Int? = attempt
+        if let auth = sdkAuth {
             let urlOpener = MainAppLoginURLOpener()
             let errListener = MainAppLoginErrListener()
             // Set once the browser actually opened. Gates the ownership-conflict
@@ -578,7 +584,7 @@ public class NetworkExtensionAdapter: ObservableObject {
             // IPC fallback, and retrying concurrently with it would race two flows.
             var browserPhaseStarted = false
 
-            let receivedURL: String? = await withCheckedContinuation { continuation in
+            let receivedURL: String? = await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
                 var resumed = false
                 let resume: (String?) -> Void = { url in
                     guard !resumed else { return }
@@ -595,55 +601,47 @@ public class NetworkExtensionAdapter: ObservableObject {
                     // await caller sees showBrowser == true.
                     let browserURL = url
                     DispatchQueue.main.async {
+                        // A stopped flow can still report its URL. Opening it would show
+                        // a login nothing waits for, so end this attempt instead.
+                        guard let self, self.loginAttemptToken == attempt else {
+                            resume(nil)
+                            return
+                        }
                         browserPhaseStarted = true
-                        self?.loginErrorMessage = nil
-                        self?.pendingAuthorizeURL = browserURL
-                        self?.loginURL = browserURL
-                        self?.showBrowser = true
+                        self.loginErrorMessage = nil
+                        self.pendingAuthorizeURL = browserURL
+                        self.loginURL = browserURL
+                        self.showBrowser = true
                         resume(url)
                     }
                 }
                 urlOpener.onSuccess = { [weak self] in
-                    var err: NSError?
-                    let json = auth.getConfigJSON(&err)
-                    if err == nil, !json.isEmpty {
-                        _ = Preferences.saveConfigToUserDefaults(json)
-                        if let path = Preferences.configFile() {
-                            try? json.write(toFile: path, atomically: true, encoding: .utf8)
-                        }
-                    }
-                    // Record the management URL in the connection cache and the shared
-                    // UserDefaults so the user's own server is available to the next login
-                    // even before the config file can be read back.
-                    if !activeManagementURL.isEmpty {
-                        ProfileManager.shared.saveServerURL(activeManagementURL, forID: activeProfileID)
-                        Preferences.saveManagementURL(activeManagementURL)
-                    }
-                    // The account this login ran under is recorded by the SDK itself,
-                    // keyed by the config path it was handed, so the next login for
-                    // this profile goes out with it as the login_hint.
-                    AppLogger.shared.log("performLogin: SDK login succeeded for '\(activeProfileID)'")
                     // onSuccess runs on a background goroutine. Mark success on the main
                     // queue so the browser-finished handler (also main-queue) reliably
-                    // observes it.
+                    // observes it. Saving runs there too, after the attempt check, so a
+                    // replaced attempt cannot overwrite what the current one saved.
+                    var err: NSError?
+                    let configJSON = auth.getConfigJSON(&err)
+                    let json = err == nil ? configJSON : ""
                     DispatchQueue.main.async {
-                        guard let self else { return }
-                        // Success is delivered twice (urlOpener.onLoginSuccess and the
-                        // result listener); act on the first only.
-                        guard !self.loginSucceeded else { return }
-                        self.logger.info("performLogin: SDK login succeeded")
-                        self.loginSucceeded = true
-                        self.pendingAuth = nil
-                        self.pendingAuthorizeURL = nil
-                        // If the browser is already gone, the view's completion handler
-                        // deferred the decision to us — the login only finished now, so
-                        // start the VPN here. While it is still open, the view starts it
-                        // when the user dismisses the success page.
-                        if !self.showBrowser {
-                            self.logger.info("performLogin: login completed after browser closed - starting VPN")
-                            // The management login just completed here, so the extension
-                            // can skip its own needs-login check (one Login RPC).
-                            self.startVPNConnection(loginVerified: true)
+                        self?.applyLoginSuccess(attempt: attempt) {
+                            if !json.isEmpty {
+                                _ = Preferences.saveConfigToUserDefaults(json)
+                                if let path = Preferences.configFile() {
+                                    try? json.write(toFile: path, atomically: true, encoding: .utf8)
+                                }
+                            }
+                            // Record the management URL in the connection cache and the shared
+                            // UserDefaults so the user's own server is available to the next login
+                            // even before the config file can be read back.
+                            if !activeManagementURL.isEmpty {
+                                ProfileManager.shared.saveServerURL(activeManagementURL, forID: activeProfileID)
+                                Preferences.saveManagementURL(activeManagementURL)
+                            }
+                            // The account this login ran under is recorded by the SDK itself,
+                            // keyed by the config path it was handed, so the next login for
+                            // this profile goes out with it as the login_hint.
+                            AppLogger.shared.log("performLogin: SDK login succeeded for '\(activeProfileID)'")
                         }
                     }
                 }
@@ -663,29 +661,7 @@ public class NetworkExtensionAdapter: ObservableObject {
                         // resumes of a checked continuation trap rather than fail softly.
                         // Deferred so every exit path below still resumes.
                         defer { resume(nil) }
-                        guard let self else { return }
-                        self.logger.error("performLogin: SDK login failed: \(message, privacy: .public)")
-                        self.pendingAuth = nil
-                        self.pendingAuthorizeURL = nil
-                        guard browserPhaseStarted else { return }
-                        // "peer is already registered by a different User or a Setup
-                        // Key" means the account that signed in does not own this
-                        // profile's peer. Report it rather than "repairing" it: the
-                        // app cannot tell a stale local key from a login under the
-                        // wrong account, and deleting the profile's identity to fix
-                        // the latter destroys a working registration and can
-                        // re-register the peer under the wrong account. Removing an
-                        // identity stays an explicit user action — Profiles → Log out.
-                        if message.contains("registered by a different User") {
-                            self.loginErrorMessage = """
-                                This profile belongs to a different NetBird account. \
-                                Sign in with the account that owns it, or log the \
-                                profile out (Profiles → Log out) to register it again.
-                                """
-                        } else {
-                            self.loginErrorMessage = message
-                        }
-                        self.showBrowser = false
+                        self?.applyLoginFailure(message, attempt: attempt, browserPhaseStarted: browserPhaseStarted)
                     }
                 }
                 // Pass the device name explicitly. The plain login() path uses an empty
@@ -702,14 +678,25 @@ public class NetworkExtensionAdapter: ObservableObject {
 
             if let url = receivedURL, !url.isEmpty {
                 logger.info("performLogin: auth started in main-app process")
-                return
+                return loginAttempt
+            }
+            // A newer attempt or a cancel took over while this one was starting. The
+            // IPC fallback would start a second login next to it.
+            let stillCurrent = await MainActor.run { () -> Bool in
+                guard self.loginAttemptToken == attempt else { return false }
+                self.pendingAuth = nil
+                return true
+            }
+            guard stillCurrent else {
+                logger.info("performLogin: attempt \(attempt) was superseded, not falling back to IPC")
+                return loginAttempt
             }
             logger.error("performLogin: main-app auth failed to get URL, falling back to IPC")
-            self.pendingAuth = nil
         }
         #endif
 
         #if os(tvOS)
+        let loginAttempt: Int? = nil
         let retryState = loginRetryState
         let retryGeneration = retryState.begin()
 
@@ -768,22 +755,34 @@ public class NetworkExtensionAdapter: ObservableObject {
             attempt()
         }
         #else
-        // Fallback: IPC to the NE extension (if main-app auth setup failed)
-        let loginURLString: String? = await withCheckedContinuation { continuation in
-            self.login { urlString in
-                continuation.resume(returning: urlString)
+        // Fallback: IPC to the NE extension (if main-app auth setup failed). The attempt
+        // check and the send run in one main-queue step, so a replaced or cancelled
+        // attempt sends no competing Login.
+        let fallback: (sent: Bool, url: String?) = await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                let sent = self.sendFallbackLogin(attempt: attempt) { urlString in
+                    continuation.resume(returning: (true, urlString))
+                }
+                if !sent {
+                    continuation.resume(returning: (false, nil))
+                }
             }
         }
+        guard fallback.sent else {
+            logger.info("performLogin: attempt \(attempt) was superseded, not sending the IPC login")
+            return loginAttempt
+        }
+        let loginURLString = fallback.url
         #endif
         #if os(tvOS)
         guard retryState.isActive(retryGeneration) else {
             logger.info("performLogin: tvOS login IPC retry loop cancelled")
-            return
+            return loginAttempt
         }
         #endif
         guard let url = loginURLString, !url.isEmpty else {
             logger.error("performLogin: no login URL received from extension, aborting")
-            return
+            return loginAttempt
         }
         // performLogin() is a nonisolated async method, so its body runs on the
         // cooperative pool even when start() called it from the main actor — a
@@ -791,14 +790,132 @@ public class NetworkExtensionAdapter: ObservableObject {
         // showBrowser are @Published, and publishing off the main thread is
         // undefined behaviour in SwiftUI. Same ordering as the main-app path above:
         // showBrowser is committed together with the URL it belongs to.
+        #if os(iOS)
+        await MainActor.run { _ = self.applyFallbackLoginURL(url, attempt: attempt) }
+        #else
         await MainActor.run {
             self.loginURL = url
             self.showBrowser = true
         }
+        #endif
+        return loginAttempt
     }
 
 
     #if os(iOS)
+    /// Starts the VPN after performLogin() returned without a browser, which means IPC
+    /// failed and the extension has to be launched. Main queue only: the token and
+    /// showBrowser are read in the same step as the start, so a newer attempt or a
+    /// cancel that took over in the meantime is seen. Returns whether it started.
+    func startVPNAfterLoginIfCurrent(attempt: Int) -> Bool {
+        guard loginAttemptToken == attempt else {
+            logger.info("loginIfRequired: attempt \(attempt) was superseded, not starting VPN")
+            return false
+        }
+        guard !showBrowser else { return false }
+        logger.info("loginIfRequired: IPC failed (extension not running), starting VPN to launch extension")
+        startVPNConnection()
+        return true
+    }
+
+    /// Replaces the fallback Login IPC in tests. Nil sends the real `login(completion:)`.
+    var fallbackLoginIPCOverride: ((@escaping (String?) -> Void) -> Void)?
+
+    /// Sends the fallback Login IPC for `attempt`. Main queue only. Returns false, and
+    /// sends nothing, when the attempt is no longer current; `completion` then never runs.
+    func sendFallbackLogin(attempt: Int, completion: @escaping (String?) -> Void) -> Bool {
+        guard loginAttemptToken == attempt else {
+            logger.info("performLogin: not sending IPC login for stale attempt \(attempt)")
+            return false
+        }
+        if let override = fallbackLoginIPCOverride {
+            override(completion)
+        } else {
+            login(completion: completion)
+        }
+        return true
+    }
+
+    /// Shows the login URL the extension returned for `attempt`. Main queue only.
+    /// Returns false, and changes nothing, when the attempt is no longer current.
+    func applyFallbackLoginURL(_ url: String, attempt: Int) -> Bool {
+        guard loginAttemptToken == attempt else {
+            logger.info("performLogin: ignoring IPC login URL of stale attempt \(attempt)")
+            return false
+        }
+        loginURL = url
+        showBrowser = true
+        return true
+    }
+
+    /// Starts a new login attempt with `auth` and returns its token. Main queue only.
+    func beginLoginAttempt(with auth: NetBirdSDKAuth?) -> Int {
+        // A stale flow from an abandoned attempt would keep its loopback port
+        // bound and its WaitToken goroutine alive — stop it first. Its error
+        // arrives later and is dropped by the token check.
+        pendingAuth?.stop()
+        pendingAuth = auth
+        loginAttemptToken += 1
+        loginSucceeded = false
+        return loginAttemptToken
+    }
+
+    /// Applies the SDK's success for `attempt`. Main queue only. `persist` saves the
+    /// login result and runs only for the current attempt, once, before the VPN starts.
+    func applyLoginSuccess(attempt: Int, persist: () -> Void = {}) {
+        guard loginAttemptToken == attempt else {
+            logger.info("performLogin: ignoring success of stale attempt \(attempt)")
+            return
+        }
+        // Success is delivered twice (urlOpener.onLoginSuccess and the
+        // result listener); act on the first only.
+        guard !loginSucceeded else { return }
+        persist()
+        logger.info("performLogin: SDK login succeeded")
+        loginSucceeded = true
+        pendingAuth = nil
+        pendingAuthorizeURL = nil
+        // Nothing is left to do on the SDK's success page, so close it
+        // instead of waiting for the user to dismiss it.
+        showBrowser = false
+        // The management login just completed here, so the extension
+        // can skip its own needs-login check (one Login RPC).
+        startVPNConnection(loginVerified: true)
+    }
+
+    /// Applies the SDK's failure for `attempt`. Main queue only.
+    func applyLoginFailure(_ message: String, attempt: Int, browserPhaseStarted: Bool) {
+        // A stopped flow fails late, with "context canceled" or, if nothing stopped
+        // it, "context deadline exceeded" after the 5 min PKCE timeout. Acting on it
+        // would drop the current attempt's auth and close its browser.
+        guard loginAttemptToken == attempt else {
+            logger.info("performLogin: ignoring failure of stale attempt \(attempt): \(message, privacy: .public)")
+            return
+        }
+        logger.error("performLogin: SDK login failed: \(message, privacy: .public)")
+        pendingAuth = nil
+        pendingAuthorizeURL = nil
+        guard browserPhaseStarted else { return }
+        // "peer is already registered by a different User or a Setup
+        // Key" means the account that signed in does not own this
+        // profile's peer. Report it rather than "repairing" it: the
+        // app cannot tell a stale local key from a login under the
+        // wrong account, and deleting the profile's identity to fix
+        // the latter destroys a working registration and can
+        // re-register the peer under the wrong account. Removing an
+        // identity stays an explicit user action — Profiles → Log out.
+        if message.contains("registered by a different User") {
+            loginErrorMessage = """
+                This profile belongs to a different NetBird account. \
+                Sign in with the account that owns it, or log the \
+                profile out (Profiles → Log out) to register it again.
+                """
+        } else {
+            loginErrorMessage = message
+        }
+        showBrowser = false
+    }
+
     /// Aborts an in-progress interactive login (e.g. the user dismissed the OAuth
     /// browser without completing it). Stopping the SDK auth cancels its context,
     /// which unblocks the PKCE WaitToken and shuts down the loopback HTTP server so
@@ -808,6 +925,9 @@ public class NetworkExtensionAdapter: ObservableObject {
         logger.info("cancelLogin: aborting in-progress login")
         pendingAuth?.stop()
         pendingAuth = nil
+        // The stopped flow still reports "context canceled" a moment later. Retire
+        // the attempt so that error is not shown for a login the user backed out of.
+        loginAttemptToken += 1
         pendingAuthorizeURL = nil
         loginSucceeded = false
         showBrowser = false
@@ -956,6 +1076,12 @@ public class NetworkExtensionAdapter: ObservableObject {
         sharedDefaults?.set(statePath,  forKey: GlobalConstants.keyWidgetActiveStatePath)
         #endif
 
+        // The extension reads the App Group copy of the managed configuration,
+        // not this app's own. Refresh it immediately before the tunnel starts,
+        // so a policy that arrived since the last activation is the one the
+        // engine applies. No-op outside the app process and on tvOS.
+        MDMPolicyFetcher.mirrorToAppGroup()
+
         guard let session = self.session else {
             logger.error("startVPNConnection: ERROR - session is nil!")
             return
@@ -984,7 +1110,7 @@ public class NetworkExtensionAdapter: ObservableObject {
         /// The rules were written to the tunnel manager.
         case applied
         /// There was nothing to arm — no manager exists yet, or no configuration to connect
-        /// with. The stored preference stands and `applyExtensionStatus` arms it after the
+        /// with. The stored preference stands and `applyStatusSideEffects` arms it after the
         /// next successful connection.
         case deferred
         /// The tunnel manager rejected the change; what is in force is still the old state.
@@ -999,6 +1125,16 @@ public class NetworkExtensionAdapter: ObservableObject {
     private var requestedOnDemandState: Bool? {
         get { onDemandLock.lock(); defer { onDemandLock.unlock() }; return _requestedOnDemandState }
         set { onDemandLock.lock(); defer { onDemandLock.unlock() }; _requestedOnDemandState = newValue }
+    }
+
+    /// Set when a save fails, cleared when one succeeds. A failed save leaves the requested
+    /// values on the retained manager while the system preferences still hold the old ones,
+    /// so the manager can no longer be trusted to answer "is this already in force?". While
+    /// set, the no-write path is closed and every request writes.
+    private var _onDemandWriteFailed = false
+    private var onDemandWriteFailed: Bool {
+        get { onDemandLock.lock(); defer { onDemandLock.unlock() }; return _onDemandWriteFailed }
+        set { onDemandLock.lock(); defer { onDemandLock.unlock() }; _onDemandWriteFailed = newValue }
     }
 
     /// Updates the VPN On Demand configuration on the current manager.
@@ -1057,31 +1193,89 @@ public class NetworkExtensionAdapter: ObservableObject {
     }
 
     /// Writes the On Demand state and matching rules to the given manager.
+    ///
+    /// A request that matches what the manager already holds is answered without a write:
+    /// saveToPreferences on a configured manager makes NE emit NEVPNStatusDidChange — a
+    /// transient .disconnecting among them — and rewriting the rules of a live tunnel can
+    /// have the system reassert it. applyStatusSideEffects arms On Demand on every transition
+    /// to .connected, so an unconditional write added a spurious disconnect to every connect.
+    ///
+    /// The skip trusts the manager to reflect what the system holds, which is only true while
+    /// saves keep succeeding — hence `onDemandWriteFailed`.
     private func applyOnDemandState(_ enabled: Bool, to manager: NETunnelProviderManager, completion: ((OnDemandUpdate) -> Void)? = nil) {
-        if enabled {
-            // Build rules from saved settings
-            let rules = buildOnDemandRules()
-            if rules.isEmpty {
-                // All policies are "Do Nothing" — don't interfere with connection state
-                let ignoreRule = NEOnDemandRuleIgnore()
-                ignoreRule.interfaceTypeMatch = .any
-                manager.onDemandRules = [ignoreRule]
-            } else {
-                manager.onDemandRules = rules
-            }
-        } else {
-            manager.onDemandRules = []
+        let rules = enabled ? onDemandRulesForStoredSettings() : []
+
+        if !onDemandWriteFailed,
+           manager.isOnDemandEnabled == enabled,
+           onDemandRulesMatch(manager.onDemandRules ?? [], rules) {
+            logger.info("setOnDemandEnabled: already \(enabled ? "enabled" : "disabled") with the same rules, skipping write")
+            completion?(.applied)
+            return
         }
+
+        manager.onDemandRules = rules
         manager.isOnDemandEnabled = enabled
 
         manager.saveToPreferences { error in
-            if let error = error {
-                self.logger.error("setOnDemandEnabled: Failed to save preferences: \(error.localizedDescription)")
-                completion?(.failed(error))
-            } else {
+            guard let error = error else {
+                self.onDemandWriteFailed = false
                 self.logger.info("setOnDemandEnabled: On Demand \(enabled ? "enabled" : "disabled") successfully")
                 completion?(.applied)
+                return
             }
+
+            self.logger.error("setOnDemandEnabled: Failed to save preferences: \(error.localizedDescription)")
+            self.recoverFromFailedOnDemandWrite(on: manager) {
+                completion?(.failed(error))
+            }
+        }
+    }
+
+    /// Restores the manager to what the system actually holds after a save failed, then
+    /// reports the failure. The assignments that were not persisted stay on the retained
+    /// manager otherwise, and a reload is also what clears NEVPNError.configurationStale —
+    /// the documented cause when another process wrote the configuration in between.
+    /// The write latch stays closed until a save succeeds, so the next request writes even
+    /// if this reload fails too.
+    private func recoverFromFailedOnDemandWrite(on manager: NETunnelProviderManager, completion: @escaping () -> Void) {
+        onDemandWriteFailed = true
+        manager.loadFromPreferences { loadError in
+            if let loadError = loadError {
+                self.logger.error("setOnDemandEnabled: reload after a failed save also failed: \(loadError.localizedDescription)")
+            }
+            completion()
+        }
+    }
+
+    /// Rules to arm On Demand with, built from the persisted policies. An explicit Ignore
+    /// rule stands in for "all policies are Do Nothing" so the system does not interfere
+    /// with the connection state.
+    private func onDemandRulesForStoredSettings() -> [NEOnDemandRule] {
+        let rules = buildOnDemandRules()
+        guard rules.isEmpty else { return rules }
+
+        let ignoreRule = NEOnDemandRuleIgnore()
+        ignoreRule.interfaceTypeMatch = .any
+        return [ignoreRule]
+    }
+
+    /// Compares two rule sets by their archived form. NEOnDemandRule has no value-based
+    /// isEqual, so comparing the objects would report every freshly built set as different
+    /// and defeat the skip above. An archive that cannot be produced counts as "different",
+    /// which falls back to writing — the old, always-write behaviour.
+    private func onDemandRulesMatch(_ lhs: [NEOnDemandRule], _ rhs: [NEOnDemandRule]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        guard let lhsData = archivedOnDemandRules(lhs),
+              let rhsData = archivedOnDemandRules(rhs) else { return false }
+        return lhsData == rhsData
+    }
+
+    private func archivedOnDemandRules(_ rules: [NEOnDemandRule]) -> Data? {
+        do {
+            return try NSKeyedArchiver.archivedData(withRootObject: rules, requiringSecureCoding: true)
+        } catch {
+            logger.debug("archivedOnDemandRules: could not archive rules: \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -1328,83 +1522,168 @@ public class NetworkExtensionAdapter: ObservableObject {
         #endif
     }
 
-    func getRoutes(completion: @escaping (RoutesSelectionDetails) -> Void) {
-        guard let session = self.session else {
-            let defaultStatus = RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: [])
-            completion(defaultStatus)
-            return
-        }
-        
-        let messageString = "GetRoutes"
-        if let messageData = messageString.data(using: .utf8) {
-            do {
-                try session.sendProviderMessage(messageData) { response in
-                    if let response = response {
-                        do {
-                            let decodedStatus = try self.decoder.decode(RoutesSelectionDetails.self, from: response)
-                            completion(decodedStatus)
-                            return
-                        } catch {
-                            print("Failed to decode route selection details.")
-                        }
-                    } else {
-                        let defaultStatus = RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: [])
-                        completion(defaultStatus)
-                        return
-                    }
-                }
-            } catch {
-                print("Failed to send Provider message")
+    /// Why a route request never reached the core, or never came back from it.
+    ///
+    /// Every one of these means "the answer is unknown", which is categorically different
+    /// from the core answering with an empty network map. Callers must not fold the two
+    /// together: an unknown answer leaves the cached routes standing, an empty answer
+    /// replaces them.
+    enum RouteRequestError: LocalizedError {
+        /// No tunnel session to talk to — the extension is not running.
+        case noSession
+        /// The message could not be encoded, so nothing was sent.
+        case encodingFailed
+        /// `sendProviderMessage` threw; the request never left the app.
+        case sendFailed(Error)
+        /// The extension answered with no payload.
+        case emptyResponse
+        /// The extension answered with something that is not a route selection.
+        case decodingFailed(Error)
+        /// The extension never answered at all, within `routeRequestTimeout`.
+        case timedOut
+
+        var errorDescription: String? {
+            switch self {
+            case .noSession: return "No tunnel session"
+            case .encodingFailed: return "Failed to encode the request"
+            case .sendFailed(let error): return "Failed to send the request: \(error.localizedDescription)"
+            case .emptyResponse: return "No response from the extension"
+            case .decodingFailed(let error): return "Failed to decode the response: \(error.localizedDescription)"
+            case .timedOut: return "The extension did not reply in time"
             }
-        } else {
-            print("Error converting message to Data")
         }
     }
 
-    func selectRoutes(id: String, completion: @escaping (RoutesSelectionDetails) -> Void) {
-        guard let session = self.session else {
-            return
-        }
+    /// How long a route round-trip waits for the extension before it counts as failed.
+    /// Matches the bound `fetchData` puts on the status round-trip.
+    private static let routeRequestTimeout: TimeInterval = 10
 
-        let messageString = "Select-\(id)"
-        if let messageData = messageString.data(using: .utf8) {
-            do {
-                try session.sendProviderMessage(messageData) { response in
-                    let routes = RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: [])
-                    completion(routes)
-                }
-            } catch {
-                print("Failed to send Provider message")
-            }
-        } else {
-            print("Error converting message to Data")
-        }
+    /// Reads the current network map from the extension.
+    ///
+    /// The completion fires on every path, success or failure — including an extension that
+    /// never replies — because callers both reconcile optimistic UI against it and balance a
+    /// `DispatchGroup` around it. A failure carries no route list on purpose — see
+    /// `RouteRequestError`.
+    func getRoutes(completion: @escaping (Result<RoutesSelectionDetails, RouteRequestError>) -> Void) {
+        sendRouteMessage("GetRoutes", decodeResponse: true, completion: completion)
     }
 
-    func deselectRoutes(id: String, completion: @escaping (RoutesSelectionDetails) -> Void) {
-        // Callers (e.g. RoutesViewModel.selectRoute) balance a DispatchGroup enter/leave
-        // around this call, so completion must fire on every exit path or the group hangs
-        // and the pending select is never sent.
-        let routes = RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: [])
+    /// Turns on trace logs in a running tunnel, so no reconnect is needed. A reconnect would
+    /// wipe the Go log that may hold the problem being debugged.
+    ///
+    /// - Returns: `false` when no running tunnel took the message; the level then applies on
+    ///   the next connect.
+    func enableTraceLogs() -> Bool {
+        #if os(iOS)
+        guard let session,
+              session.status == .connected || session.status == .reasserting,
+              let messageData = "EnableTraceLogs".data(using: .utf8) else {
+            return false
+        }
+        do {
+            try session.sendProviderMessage(messageData) { _ in }
+            return true
+        } catch {
+            logger.error("enableTraceLogs: \(error.localizedDescription)")
+            return false
+        }
+        #else
+        return false
+        #endif
+    }
+
+    /// Asks the core to select `id` — a route name, or "All".
+    ///
+    /// The extension answers select/deselect with a bare acknowledgement rather than a
+    /// route list, so success carries an empty `RoutesSelectionDetails` and callers
+    /// re-read the truth with `getRoutes`. What matters here is success vs. failure:
+    /// a failure is the signal to revert an optimistic selection.
+    func selectRoutes(id: String, completion: @escaping (Result<RoutesSelectionDetails, RouteRequestError>) -> Void) {
+        sendRouteMessage("Select-\(id)", decodeResponse: false, completion: completion)
+    }
+
+    /// Asks the core to deselect `id` — a route name, or "All". Same contract as
+    /// `selectRoutes`.
+    func deselectRoutes(id: String, completion: @escaping (Result<RoutesSelectionDetails, RouteRequestError>) -> Void) {
+        sendRouteMessage("Deselect-\(id)", decodeResponse: false, completion: completion)
+    }
+
+    /// Shared body of the three route IPC calls: one exit path per failure mode, and the
+    /// completion invoked on all of them.
+    ///
+    /// - Parameter decodeResponse: `true` for reads, which need the payload; `false` for
+    ///   select/deselect, whose reply is a bare acknowledgement.
+    private func sendRouteMessage(
+        _ messageString: String,
+        decodeResponse: Bool,
+        completion: @escaping (Result<RoutesSelectionDetails, RouteRequestError>) -> Void
+    ) {
+        let acknowledgement = RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: [])
 
         guard let session = self.session else {
-            completion(routes)
+            // Routine, not exceptional: views refresh the network map on appear whether or
+            // not a tunnel is up, and this is the answer that keeps a stale list from being
+            // mistaken for an empty one.
+            logger.debug("\(messageString): no tunnel session")
+            completion(.failure(.noSession))
             return
         }
 
-        let messageString = "Deselect-\(id)"
-        if let messageData = messageString.data(using: .utf8) {
-            do {
-                try session.sendProviderMessage(messageData) { response in
-                    completion(routes)
-                }
-            } catch {
-                print("Failed to send Provider message")
-                completion(routes)
+        guard let messageData = messageString.data(using: .utf8) else {
+            logger.error("\(messageString): failed to encode the message")
+            completion(.failure(.encodingFailed))
+            return
+        }
+
+        // sendProviderMessage only calls its reply handler if the extension answers. One
+        // that never does — wedged in a synchronous Go call, gone, or returning out of
+        // handleAppMessage before replying — would strand this completion, and with it the
+        // DispatchGroup RoutesViewModel.selectRoute balances around the sibling deselects:
+        // the pending select would never be sent, and the optimistic selection never
+        // reverted. Bound the wait and let exactly one outcome through, the way fetchData
+        // already does for the status round-trip.
+        var hasCompleted = false
+        let completionLock = NSLock()
+        let deliverOnce: (Result<RoutesSelectionDetails, RouteRequestError>) -> Void = { result in
+            completionLock.lock()
+            guard !hasCompleted else {
+                completionLock.unlock()
+                return
             }
-        } else {
-            print("Error converting message to Data")
-            completion(routes)
+            hasCompleted = true
+            completionLock.unlock()
+            completion(result)
+        }
+
+        let timeoutWorkItem = DispatchWorkItem { [weak self] in
+            self?.logger.error("\(messageString): no reply from the extension, giving up")
+            deliverOnce(.failure(.timedOut))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.routeRequestTimeout, execute: timeoutWorkItem)
+
+        do {
+            try session.sendProviderMessage(messageData) { response in
+                timeoutWorkItem.cancel()
+                guard decodeResponse else {
+                    deliverOnce(.success(acknowledgement))
+                    return
+                }
+                guard let response else {
+                    self.logger.error("\(messageString): no response from the extension")
+                    deliverOnce(.failure(.emptyResponse))
+                    return
+                }
+                do {
+                    deliverOnce(.success(try self.decoder.decode(RoutesSelectionDetails.self, from: response)))
+                } catch {
+                    self.logger.error("\(messageString): failed to decode the response: \(error.localizedDescription)")
+                    deliverOnce(.failure(.decodingFailed(error)))
+                }
+            }
+        } catch {
+            timeoutWorkItem.cancel()
+            logger.error("\(messageString): failed to send the provider message: \(error.localizedDescription)")
+            deliverOnce(.failure(.sendFailed(error)))
         }
     }
     
@@ -1514,6 +1793,7 @@ public class NetworkExtensionAdapter: ObservableObject {
         }
     }
 
+    /// Requests current tunnel status, completing once even when IPC times out or fails.
     func fetchData(completion: @escaping (StatusDetails) -> Void) {
         guard !isFetchingStatus else {
             return
@@ -1526,6 +1806,16 @@ public class NetworkExtensionAdapter: ObservableObject {
             return
         }
 
+        // A provider message to a stopped tunnel makes iOS start the extension just to answer it.
+        // If that IPC-only extension is killed, iOS attaches the next start to the dead process.
+        switch session.status {
+        case .connected, .connecting, .reasserting, .disconnecting:
+            break
+        default:
+            completion(defaultStatus)
+            return
+        }
+
         isFetchingStatus = true
         var hasCompleted = false
         let completionLock = NSLock()
@@ -1533,13 +1823,17 @@ public class NetworkExtensionAdapter: ObservableObject {
         // This is to make sure completion is called only once
         let safeCompletion: (StatusDetails) -> Void = { [weak self] status in
             completionLock.lock()
-            defer { completionLock.unlock() }
-            
-            guard !hasCompleted else { return }
+            guard !hasCompleted else {
+                completionLock.unlock()
+                return
+            }
             hasCompleted = true
-            
-            self?.isFetchingStatus = false
-            completion(status)
+            completionLock.unlock()
+
+            DispatchQueue.main.async {
+                self?.isFetchingStatus = false
+                completion(status)
+            }
         }
         
         // Timeout after 10 seconds to reset fetching status to false
@@ -1581,14 +1875,16 @@ public class NetworkExtensionAdapter: ObservableObject {
         }
     }
     
+    /// Starts status polling and delivers an immediate first result.
     func startTimer(completion: @escaping (StatusDetails) -> Void) {
         self.timer.invalidate()
         self.fetchData(completion: completion)
-        self.timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true, block: { _ in
-            self.fetchData(completion: completion)
+        self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true, block: { [weak self] _ in
+            self?.fetchData(completion: completion)
         })
     }
     
+    /// Stops periodic status polling.
     func stopTimer() {
         self.timer.invalidate()
     }
@@ -1664,11 +1960,15 @@ public class NetworkExtensionAdapter: ObservableObject {
     }
     #endif
 
+    /// Loads the manager matching this build flavor and returns its connection status.
     func getExtensionStatus(completion: @escaping (NEVPNStatus) -> Void) {
         Task {
             do {
                 let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-                if let manager = managers.first(where: { $0.localizedDescription == self.extensionName }) {
+                if let manager = managers.first(where: {
+                    $0.localizedDescription == self.extensionName &&
+                    ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == self.extensionID
+                }) {
                     completion(manager.connection.status)
                 } else {
                     // No VPN manager exists yet (e.g. first connect before the iOS permission

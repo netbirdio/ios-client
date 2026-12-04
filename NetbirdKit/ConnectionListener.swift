@@ -6,124 +6,99 @@
 //
 
 import Foundation
-import Network
 import NetBirdSDK
 
 class ConnectionListener: NSObject, NetBirdSDKConnectionListenerProtocol {
 
     var completionHandler: (Error?) -> Void
 
+    private let onConnectionChanged: ((ClientState) -> Void)?
+
+    private let startLock = NSLock()
+    private var hasStarted = false
+
     var adapter: NetBirdAdapter
 
-    init(adapter: NetBirdAdapter, completionHandler: @escaping (Error?) -> Void) {
+    init(adapter: NetBirdAdapter, onConnectionChanged: ((ClientState) -> Void)? = nil, completionHandler: @escaping (Error?) -> Void) {
         self.completionHandler = completionHandler
         self.adapter = adapter
+        self.onConnectionChanged = onConnectionChanged
     }
 
     func onAddressChanged(_ p0: String?, p1: String?) {
         // do nothing
     }
 
-    func onConnected() {
-        let wasRestarting = adapter.isRestarting
-        adapter.isRestarting = false
-        adapter.clientState = .connected
-        AppLogger.shared.log("onConnected: state=connected, wasRestarting=\(wasRestarting)")
+    func onStateChanged(_ state: Int) {
+        guard let state = ClientState(sdkState: state) else { return }
+        // ClientStart can be reported as NoNetwork when startup is offline.
+        if state == .connecting || state == .noNetwork {
+            onConnecting()
+        }
+        if state == .disconnected && !engineHasStarted { return }
+        onConnectionChanged?(state)
+        if adapter.isRestarting && (state == .connecting || state == .disconnecting) {
+            AppLogger.shared.log("onStateChanged: suppressed state=\(state) (isRestarting=true)")
+            return
+        }
+        adapter.clientState = state
+        AppLogger.shared.log("onStateChanged: state=\(state)")
+    }
 
+    func onConnected() {
         DispatchQueue.main.async {
             self.completionHandler(nil)
         }
     }
 
     func onConnecting() {
-        if adapter.isRestarting {
-            AppLogger.shared.log("onConnecting: suppressed (isRestarting=true)")
-        } else {
-            adapter.clientState = .connecting
-            AppLogger.shared.log("onConnecting: state=connecting")
-        }
+        startLock.lock()
+        hasStarted = true
+        startLock.unlock()
     }
 
-    /// Check if network is currently available using synchronous path check
-    private func isNetworkAvailable() -> Bool {
-        let monitor = NWPathMonitor()
-        let semaphore = DispatchSemaphore(value: 0)
-        var isAvailable = false
-
-        monitor.pathUpdateHandler = { path in
-            isAvailable = path.status == .satisfied
-            semaphore.signal()
-        }
-
-        let queue = DispatchQueue(label: "NetworkCheck")
-        monitor.start(queue: queue)
-
-        // Wait up to 100ms for network status
-        _ = semaphore.wait(timeout: .now() + 0.1)
-        monitor.cancel()
-
-        return isAvailable
+    private var engineHasStarted: Bool {
+        startLock.lock()
+        defer { startLock.unlock() }
+        return hasStarted
     }
 
     func onDisconnected() {
-        let wasRestarting = adapter.isRestarting
-        let isNetworkUnavailableFlag = adapter.isNetworkUnavailable
-        adapter.isRestarting = false
-
-        // Session expiry takes priority over the keep-alive-on-network-loss logic below.
-        // If the last management error was an auth failure there is nothing to reconnect
-        // to, so we must NOT linger in .connecting — that keeps the now-dead tunnel
-        // interface up with the VPN's default route and black-holes ALL traffic until the
-        // user manually intervenes (independent of On-Demand). Mark disconnected and let
-        // the provider tear the tunnel down so traffic returns to the physical interface.
-        // Uses the network-free cached check — safe to call during teardown.
-        if !wasRestarting && adapter.needsLoginCached() {
-            adapter.clientState = .disconnected
+        // Registering a listener synchronously replays the reused client's previous
+        // disconnected state and auth error. Only the new run may request teardown.
+        guard engineHasStarted else { return }
+        // Disconnected means Run has stopped; NoNetwork is recoverable.
+        if !adapter.isRestarting && adapter.needsLoginCached() {
             AppLogger.shared.log("onDisconnected: login required — signalling teardown")
             adapter.onLoginRequired?()
-            adapter.notifyStopCompleted()
-            return
-        }
-
-        // Check both the flag AND actual network status
-        // This handles race condition where Go SDK fires onDisconnected before our handler sets the flag
-        let networkAvailable = isNetworkAvailable()
-        let shouldStayConnecting = isNetworkUnavailableFlag || !networkAvailable
-
-        // When network is unavailable, keep the tunnel alive by staying in "connecting" state
-        // instead of "disconnected". This allows automatic reconnection when network returns.
-        if shouldStayConnecting {
-            adapter.clientState = .connecting
-            AppLogger.shared.log("onDisconnected: network unavailable (flag=\(isNetworkUnavailableFlag), networkAvailable=\(networkAvailable)) - staying in connecting state for auto-reconnect, wasRestarting=\(wasRestarting)")
-        } else {
-            adapter.clientState = .disconnected
-            AppLogger.shared.log("onDisconnected: state=disconnected, wasRestarting=\(wasRestarting)")
-
-            // If session expired (not a network drop), signal login required so the user
-            // gets a notification. Uses the network-free cached check: the blocking
-            // needsLogin() variant is a full Login RPC (retried with backoff for up to two
-            // minutes) on every ordinary disconnect, and it reports the same auth state the
-            // recorder already holds — the engine marks it from the management error before
-            // firing this callback.
-            if !wasRestarting && adapter.needsLoginCached() {
-                AppLogger.shared.log("onDisconnected: login required detected — signalling")
-                adapter.onLoginRequired?()
-            }
-        }
-        adapter.notifyStopCompleted()
-    }
-
-    func onDisconnecting() {
-        if adapter.isRestarting {
-            AppLogger.shared.log("onDisconnecting: suppressed (isRestarting=true)")
-        } else {
-            adapter.clientState = .disconnecting
-            AppLogger.shared.log("onDisconnecting: state=disconnecting")
         }
     }
-    
+
+    func onDisconnecting() {}
+
+    /// Receives peer-count changes and forwards them to the app as a "network map
+    /// changed" signal.
+    ///
+    /// The core fires this at the end of every network map update — after the route
+    /// manager has applied the routes, see Engine.updateNetworkMap — and whenever a
+    /// route gains or loses its routing peer or a peer's connection state flips. That
+    /// makes it the one callback saying the list GetRoutes answers with has moved.
+    /// `onConnected` is too early for that: it fires once management and signal are up,
+    /// before the engine is even reachable and well before the first network map.
+    /// Android's HomeFragment relies on the same event for the same reason.
+    ///
+    /// The count itself is unused; peer details come through the status endpoint. The
+    /// app cannot be called from here — it is another process — so the change is
+    /// announced through the Darwin notify center, the way the app announces MDM policy
+    /// changes to this extension. Runs on a Go-spawned thread; posting is thread-safe.
     func onPeersListChanged(_ p0: Int) {
-        // do nothing
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName(GlobalConstants.darwinNotificationNetworkMapChanged as CFString),
+            nil,
+            nil,
+            true
+        )
     }
 
 }

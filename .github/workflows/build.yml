@@ -26,18 +26,6 @@ jobs:
           path: ios-client
           submodules: recursive
 
-      # TEMPORARY: builds the core from netbirdio/netbird#7193, which adds the iOS
-      # login_hint wiring this branch depends on. The submodule pointer stays on an
-      # upstream commit so a plain clone still works — only the SDK build uses the PR.
-      # Runs before the core-sha step on purpose: the cache key is derived from the
-      # checked-out commit, so a framework built from the pinned commit is not reused.
-      # Remove this step and re-pin the submodule once #7193 is merged.
-      - name: Use pending netbird-core PR 7193
-        working-directory: ios-client/netbird-core
-        run: |
-          git fetch --no-tags https://github.com/netbirdio/netbird.git refs/pull/7193/head
-          git checkout --detach FETCH_HEAD
-
       - name: Get netbird-core commit
         id: core-sha
         working-directory: ios-client/netbird-core
@@ -53,10 +41,15 @@ jobs:
           # sha already captures.
           key: netbirdsdk-ios-${{ steps.core-sha.outputs.sha }}-${{ hashFiles('ios-client/build-go-lib.sh') }}-xcode-26.1.1
 
-      - name: Fetch netbird tags
+      - name: Fetch netbird history and tags
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         working-directory: ios-client/netbird-core
-        run: git fetch --tags
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --unshallow --tags
+          else
+            git fetch --tags
+          fi
 
       - name: Setup Go
         if: steps.sdk-cache.outputs.cache-hit != 'true'
@@ -175,18 +168,6 @@ jobs:
           path: ios-client
           submodules: recursive
 
-      # TEMPORARY: builds the core from netbirdio/netbird#7193, which adds the iOS
-      # login_hint wiring this branch depends on. The submodule pointer stays on an
-      # upstream commit so a plain clone still works — only the SDK build uses the PR.
-      # Runs before the core-sha step on purpose: the cache key is derived from the
-      # checked-out commit, so a framework built from the pinned commit is not reused.
-      # Remove this step and re-pin the submodule once #7193 is merged.
-      - name: Use pending netbird-core PR 7193
-        working-directory: ios-client/netbird-core
-        run: |
-          git fetch --no-tags https://github.com/netbirdio/netbird.git refs/pull/7193/head
-          git checkout --detach FETCH_HEAD
-
       - name: Get netbird-core commit
         id: core-sha
         working-directory: ios-client/netbird-core
@@ -202,10 +183,15 @@ jobs:
           # already captures.
           key: netbirdsdk-tvos-${{ steps.core-sha.outputs.sha }}-${{ hashFiles('ios-client/build-go-lib.sh') }}-xcode-26.1.1
 
-      - name: Fetch netbird tags
+      - name: Fetch netbird history and tags
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         working-directory: ios-client/netbird-core
-        run: git fetch --tags
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --unshallow --tags
+          else
+            git fetch --tags
+          fi
 
       - name: Setup Go
         if: steps.sdk-cache.outputs.cache-hit != 'true'
