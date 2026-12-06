@@ -1017,6 +1017,7 @@ class ViewModel: ObservableObject {
         // getters return the enforced value once a key is managed, so re-read
         // them here rather than waiting for the next onAppear.
         loadRosenpassSettings()
+        loadIPv6Settings()
         forceRelayConnection = getForcedRelayConnectionEnabled()
         presharedKeySecure = configProvider.hasPreSharedKey
     }
