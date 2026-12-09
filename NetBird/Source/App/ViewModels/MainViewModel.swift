@@ -1165,6 +1165,9 @@ class ViewModel: ObservableObject {
         // The getter returns the policy value once the key is managed;
         // committing it would overwrite the user's own choice in the profile.
         guard !disableIPv6Managed else { return }
+        // A refresh or a rollback also fires the iOS onChange; committing then
+        // would flush unrelated staged preferences without a user action.
+        guard disabled != configProvider.disableIPv6 else { return }
         let previous = self.disableIPv6
         self.disableIPv6 = disabled
         configProvider.disableIPv6 = disabled
