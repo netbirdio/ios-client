@@ -1017,6 +1017,8 @@ class ViewModel: ObservableObject {
         // getters return the enforced value once a key is managed, so re-read
         // them here rather than waiting for the next onAppear.
         loadRosenpassSettings()
+        loadIPv6Settings()
+        forceRelayConnection = getForcedRelayConnectionEnabled()
         presharedKeySecure = configProvider.hasPreSharedKey
     }
 
@@ -1160,6 +1162,12 @@ class ViewModel: ObservableObject {
     }
     
     func setDisableIPv6(disabled: Bool) {
+        // The getter returns the policy value once the key is managed;
+        // committing it would overwrite the user's own choice in the profile.
+        guard !disableIPv6Managed else { return }
+        // A refresh or a rollback also fires the iOS onChange; committing then
+        // would flush unrelated staged preferences without a user action.
+        guard disabled != configProvider.disableIPv6 else { return }
         let previous = self.disableIPv6
         self.disableIPv6 = disabled
         configProvider.disableIPv6 = disabled
@@ -1172,6 +1180,10 @@ class ViewModel: ObservableObject {
 
     func loadIPv6Settings() {
         self.disableIPv6 = configProvider.disableIPv6
+    }
+
+    private var disableIPv6Managed: Bool {
+        mdmRestrictions.mdm.disableIPv6 || mdmRestrictions.features.disableUpdateSettings
     }
 
     /// Whether the policy owns the remote-jobs toggle, by managing it
@@ -1208,13 +1220,34 @@ class ViewModel: ObservableObject {
     }
 
     func setForcedRelayConnection(isEnabled: Bool) {
+        // A policy-held value is shown, not chosen: refreshing the locked
+        // switch would otherwise store it as the user's own choice.
+        guard !forceRelayManaged else { return }
+        // Lifting the policy puts the stored choice back on the switch; that
+        // is not a new choice and needs no reconnect.
+        guard isEnabled != storedForceRelayChoice() else { return }
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         userDefaults?.set(isEnabled, forKey: GlobalConstants.keyForceRelayConnection)
         self.forceRelayConnection = isEnabled
         self.showForceRelayAlert = true
     }
     
+    private var forceRelayManaged: Bool {
+        mdmRestrictions.mdm.forceRelay || mdmRestrictions.features.disableUpdateSettings
+    }
+
     func getForcedRelayConnectionEnabled() -> Bool {
+        #if os(iOS)
+        if mdmRestrictions.mdm.forceRelay {
+            return configProvider.enforcedForceRelay
+        }
+        #endif
+        // The tvOS tunnel never receives the policy, so the device's own
+        // setting is the one in effect there.
+        return storedForceRelayChoice()
+    }
+
+    private func storedForceRelayChoice() -> Bool {
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         #if os(iOS)
         userDefaults?.register(defaults: [GlobalConstants.keyForceRelayConnection: true])

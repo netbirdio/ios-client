@@ -30,6 +30,14 @@ struct AdvancedView: View {
         viewModel.mdmRestrictions.mdm.rosenpassPermissive || editingDisabled
     }
 
+    private var forceRelayLocked: Bool {
+        viewModel.mdmRestrictions.mdm.forceRelay || editingDisabled
+    }
+
+    private var disableIPv6Locked: Bool {
+        viewModel.mdmRestrictions.mdm.disableIPv6 || editingDisabled
+    }
+
     var body: some View {
         Form {
             Section {
@@ -122,18 +130,18 @@ struct AdvancedView: View {
                     .onChange(of: viewModel.forceRelayConnection) { value in
                         viewModel.setForcedRelayConnection(isEnabled: value)
                     }
-                    .mdmLocked(editingDisabled)
+                    .mdmLocked(forceRelayLocked)
 
                 Toggle("Disable IPv6", isOn: $viewModel.disableIPv6)
                     .toggleStyle(SwitchToggleStyle(tint: .accentColor))
                     .onChange(of: viewModel.disableIPv6) { value in
                         viewModel.setDisableIPv6(disabled: value)
                     }
-                    .mdmLocked(editingDisabled)
+                    .mdmLocked(disableIPv6Locked)
             } header: {
                 Text("Network & Security")
             } footer: {
-                if editingDisabled {
+                if editingDisabled || disableIPv6Locked || forceRelayLocked {
                     MDMManagedFooter()
                 }
             }
@@ -143,6 +151,7 @@ struct AdvancedView: View {
             viewModel.loadRosenpassSettings()
             viewModel.loadPreSharedKey()
             viewModel.loadIPv6Settings()
+            viewModel.forceRelayConnection = viewModel.getForcedRelayConnectionEnabled()
         }
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)
