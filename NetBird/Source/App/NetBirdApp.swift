@@ -174,13 +174,15 @@ struct NetBirdApp: App {
                     .environmentObject(viewModel)
                     #if os(iOS)
                     .onOpenURL { url in
-                        handleWidgetURL(url, viewModel: viewModel)
+                        // Handled by the activation, once the real tunnel state is loaded.
+                        // An app coming from the background still shows the state it had
+                        // when it was suspended.
+                        pendingURL = url
+                        if UIApplication.shared.applicationState == .active {
+                            startActivation(viewModel: viewModel)
+                        }
                     }
                     .onAppear {
-                        if let url = pendingURL {
-                            handleWidgetURL(url, viewModel: viewModel)
-                            pendingURL = nil
-                        }
                         if UIApplication.shared.applicationState == .active {
                             startActivation(viewModel: viewModel)
                         }
@@ -274,6 +276,15 @@ struct NetBirdApp: App {
             }
 
             guard isAppActive, !Task.isCancelled else { return }
+            #if os(iOS)
+            // After the state load: on a cold launch the view model still holds its
+            // default state, and a link acted on it can connect a running tunnel.
+            // Before checkLoginRequiredFlag: a login link starts the login itself.
+            if let url = pendingURL {
+                pendingURL = nil
+                handleWidgetURL(url, viewModel: viewModel)
+            }
+            #endif
             viewModel.checkExtensionState()
             #if os(iOS)
             viewModel.checkLoginRequiredFlag()
@@ -320,24 +331,41 @@ struct NetBirdApp: App {
     #if os(iOS)
     /// Handles deep link URLs from the Home Screen widget.
     private func handleWidgetURL(_ url: URL, viewModel: ViewModel) {
-        guard url.scheme == "netbird" else { return }
-        switch url.host {
-        case "login":
+        switch WidgetURLAction.resolve(url, state: viewModel.vpnDisplayState) {
+        case .connect:
             viewModel.connect()
-        case "connect":
-            if viewModel.vpnDisplayState == .disconnected {
-                viewModel.connect()
-            }
-        case "disconnect":
-            if viewModel.vpnDisplayState == .connected {
-                viewModel.close()
-            }
-        default:
+        case .disconnect:
+            viewModel.close()
+        case .none:
             break
         }
     }
     #endif
 }
+
+#if os(iOS)
+/// What a `netbird://` link from the Home Screen widget asks the app to do.
+enum WidgetURLAction: Equatable {
+    case connect
+    case disconnect
+    case none
+
+    static func resolve(_ url: URL, state: VPNDisplayState) -> WidgetURLAction {
+        guard url.scheme == "netbird" else { return .none }
+        switch url.host {
+        case "login", "connect":
+            // The widget can still draw a login link after the tunnel is up again:
+            // iOS delays widget reloads asked for by the tunnel extension. Connecting
+            // a running tunnel restarts it, so only a stopped tunnel connects.
+            return state == .disconnected ? .connect : .none
+        case "disconnect":
+            return state == .connected ? .disconnect : .none
+        default:
+            return .none
+        }
+    }
+}
+#endif
 
 /// Loads ViewModel asynchronously to avoid blocking app launch.
 /// The Go runtime initialization (from NetBirdSDK) can take several seconds on cold start.
