@@ -664,6 +664,10 @@ class ViewModel: ObservableObject {
         userDefaults?.set(statusString, forKey: GlobalConstants.keyWidgetVPNStatus)
         userDefaults?.set(ip, forKey: GlobalConstants.keyWidgetIP)
         userDefaults?.set(fqdn, forKey: GlobalConstants.keyWidgetFQDN)
+        reloadWidgets()
+    }
+
+    private func reloadWidgets() {
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadControls(ofKind: "io.netbird.vpn.control")
@@ -1286,6 +1290,13 @@ class ViewModel: ObservableObject {
         networkExtensionAdapter.setOnDemandEnabled(isEnabled) { [weak self] result in
             switch result {
             case .applied, .deferred:
+                #if os(iOS)
+                // The widget opens the app to disconnect while On Demand is armed,
+                // and reads that from the VPN profile only when it redraws.
+                DispatchQueue.main.async {
+                    self?.reloadWidgets()
+                }
+                #endif
                 completion?(true)
             case .failed(let error):
                 AppLogger.shared.log("On Demand change to \(isEnabled) failed (\(error?.localizedDescription ?? "unknown error")), reverting to \(previous)")
