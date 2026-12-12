@@ -202,6 +202,9 @@ class ProfileManager {
     /// Switches the active profile. The caller must stop the VPN before calling.
     func switchProfile(id: String) throws {
         try go.switchProfile(id)
+        // Widget, Control Center and Shortcut starts would otherwise keep
+        // starting the profile the app last connected, until it connects again.
+        Preferences.updateWidgetProfilePaths(configPath: activeConfigPath(), statePath: activeStatePath())
     }
 
     /// Renames a profile's display name. The on-disk ID is unchanged.

@@ -215,6 +215,26 @@ class Preferences {
         return sharedUserDefaults()?.string(forKey: managementURLKey)
     }
 
+    // MARK: - Widget Start Profile
+
+    #if os(iOS)
+    /// Points widget, Control Center and Shortcut starts at the given profile:
+    /// they pass these paths to startVPNTunnel(options:) when the app is not
+    /// running. NetworkExtensionAdapter.startVPNConnection stores the pair on
+    /// every app start; this only replaces a stored pair. None stored means the
+    /// app has never started the tunnel, and the widget then sends the user to
+    /// the app first. A path that cannot be resolved leaves the stored pair as
+    /// it is.
+    static func updateWidgetProfilePaths(configPath: String?, statePath: String?,
+                                         defaults: UserDefaults? = Preferences.sharedUserDefaults()) {
+        guard let defaults,
+              defaults.string(forKey: GlobalConstants.keyWidgetActiveConfigPath) != nil,
+              let configPath, let statePath else { return }
+        defaults.set(configPath, forKey: GlobalConstants.keyWidgetActiveConfigPath)
+        defaults.set(statePath, forKey: GlobalConstants.keyWidgetActiveStatePath)
+    }
+    #endif
+
     // MARK: - Login Browser Account Tracking
     //
     // The login browser has one cookie jar shared by every profile. login_hint tells
