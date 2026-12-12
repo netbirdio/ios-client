@@ -16,6 +16,11 @@ final class GlobalConstantsTests: XCTestCase {
         XCTAssertEqual(GlobalConstants.keyLoginRequired, "netbird.loginRequired")
     }
 
+    func testWidgetLoginRequiredKeyIsSeparate() {
+        XCTAssertEqual(GlobalConstants.keyWidgetLoginRequired, "netbird.widget.loginRequired")
+        XCTAssertNotEqual(GlobalConstants.keyWidgetLoginRequired, GlobalConstants.keyLoginRequired)
+    }
+
     func testUserPreferencesSuiteName() {
         XCTAssertEqual(GlobalConstants.userPreferencesSuiteName, "group.io.netbird.app")
     }

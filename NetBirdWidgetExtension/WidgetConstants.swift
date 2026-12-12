@@ -11,6 +11,9 @@ enum WidgetConstants {
     static let keyIP = "netbird.widget.ip"
     static let keyFQDN = "netbird.widget.fqdn"
     static let keyLoginRequired = "netbird.loginRequired"
+    // Read this one, not keyLoginRequired: the app clears keyLoginRequired once
+    // it has seen it, while login is still required.
+    static let keyWidgetLoginRequired = "netbird.widget.loginRequired"
     // Active profile paths written by the main app so the widget intent can pass
     // them to startVPNTunnel(options:) without the main app being in-process.
     static let keyActiveConfigPath = "netbird.widget.activeConfigPath"

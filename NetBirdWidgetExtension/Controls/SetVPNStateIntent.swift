@@ -12,7 +12,7 @@ struct SetVPNStateIntent: SetValueIntent {
 
     func perform() async throws -> some IntentResult {
         let defaults = VPNIntentHelpers.defaults
-        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyLoginRequired) ?? false
+        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyWidgetLoginRequired) ?? false
 
         guard !loginRequired else {
             await reload()
