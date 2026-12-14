@@ -885,15 +885,16 @@ public class NetworkExtensionAdapter: ObservableObject {
         // tunnel start that fails after this login would keep the widget on sign-in.
         UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)?
             .set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
-        // Redraw now: a tunnel start that fails at once brings no status change
-        // that would redraw the widget and Control Center.
+        // The management login just completed here, so the extension
+        // can skip its own needs-login check (one Login RPC).
+        startVPNConnection(loginVerified: true)
+        // Redraw here, not before the start: a tunnel start that fails at once
+        // brings no status change that would redraw the widget and Control
+        // Center, and the widget needs the profile paths the start saved.
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadControls(ofKind: "io.netbird.vpn.control")
         }
-        // The management login just completed here, so the extension
-        // can skip its own needs-login check (one Login RPC).
-        startVPNConnection(loginVerified: true)
     }
 
     /// Applies the SDK's failure for `attempt`. Main queue only.

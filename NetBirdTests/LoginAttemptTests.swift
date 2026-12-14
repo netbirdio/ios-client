@@ -154,7 +154,11 @@ final class LoginAttemptTests: XCTestCase {
     }
 
     /// The SDK reports success twice; the result is saved once.
-    func testSuccessOfCurrentAttemptPersistsOnce() {
+    func testSuccessOfCurrentAttemptPersistsOnce() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName))
+        // Shared App Group suite: put back what the installed app had stored.
+        let stored = defaults.object(forKey: GlobalConstants.keyWidgetLoginRequired)
+        defer { defaults.set(stored, forKey: GlobalConstants.keyWidgetLoginRequired) }
         let adapter = NetworkExtensionAdapter()
         let attempt = adapter.beginLoginAttempt(with: nil)
         openBrowser(adapter)
