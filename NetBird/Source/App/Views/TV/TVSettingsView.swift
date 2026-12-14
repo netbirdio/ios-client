@@ -27,11 +27,27 @@ struct TVSettingsView: View {
     private var pskManaged: Bool {
         viewModel.mdmRestrictions.mdm.preSharedKey
     }
+    // ML-KEM and Rosenpass cannot run together: the one a policy turns on
+    // holds the other off, whatever this profile says.
+    private var mlkemExcluded: Bool {
+        viewModel.mdmRestrictions.mdm.rosenpassForcedOn
+    }
+    private var rosenpassExcluded: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemForcedOn
+    }
+    private var mlkemLocked: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemEnabled || mlkemExcluded || editingDisabled
+    }
+    private var mlkemStrictLocked: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemStrict || viewModel.mdmRestrictions.mdm.mlkemForcedOff
+            || mlkemExcluded || editingDisabled
+    }
     private var rosenpassLocked: Bool {
-        viewModel.mdmRestrictions.mdm.rosenpassEnabled || editingDisabled
+        viewModel.mdmRestrictions.mdm.rosenpassEnabled || rosenpassExcluded || editingDisabled
     }
     private var rosenpassPermissiveLocked: Bool {
-        viewModel.mdmRestrictions.mdm.rosenpassPermissive || editingDisabled
+        viewModel.mdmRestrictions.mdm.rosenpassPermissive || viewModel.mdmRestrictions.mdm.rosenpassForcedOff
+            || rosenpassExcluded || editingDisabled
     }
     private var forceRelayLocked: Bool {
         viewModel.mdmRestrictions.mdm.forceRelay || editingDisabled
@@ -99,11 +115,39 @@ struct TVSettingsView: View {
                             )
 
                             TVSettingsToggleRow(
+                                icon: "lock.shield.fill",
+                                title: "ML-KEM",
+                                subtitle: subtitle("Post-quantum key exchange; cannot run together with Rosenpass",
+                                                   managed: mlkemLocked),
+                                isOn: Binding(
+                                    get: { !mlkemExcluded && viewModel.mlkemEnabled },
+                                    set: { newValue in
+                                        viewModel.setMLKEMEnabled(enabled: newValue)
+                                    }
+                                ),
+                                isDisabled: mlkemLocked
+                            )
+
+                            TVSettingsToggleRow(
+                                icon: "lock.shield",
+                                title: "ML-KEM Strict",
+                                subtitle: subtitle("Block peers without a post-quantum key",
+                                                   managed: mlkemStrictLocked),
+                                isOn: Binding(
+                                    get: { !mlkemExcluded && viewModel.mlkemStrict },
+                                    set: { newValue in
+                                        viewModel.setMLKEMStrict(strict: newValue)
+                                    }
+                                ),
+                                isDisabled: !viewModel.mlkemEnabled || mlkemStrictLocked
+                            )
+
+                            TVSettingsToggleRow(
                                 icon: "shield.lefthalf.filled",
                                 title: "Rosenpass",
                                 subtitle: subtitle("Deprecated: may be removed in a future release", managed: rosenpassLocked),
                                 isOn: Binding(
-                                    get: { viewModel.rosenpassEnabled },
+                                    get: { !rosenpassExcluded && viewModel.rosenpassEnabled },
                                     set: { newValue in
                                         // When disabling Rosenpass, also disable permissive mode
                                         if !newValue {
@@ -121,7 +165,7 @@ struct TVSettingsView: View {
                                 subtitle: subtitle("Allow connections with non-Rosenpass peers",
                                                    managed: rosenpassPermissiveLocked),
                                 isOn: Binding(
-                                    get: { viewModel.rosenpassPermissive },
+                                    get: { !rosenpassExcluded && viewModel.rosenpassPermissive },
                                     set: { newValue in
                                         viewModel.setRosenpassPermissive(permissive: newValue)
                                     }
@@ -226,6 +270,7 @@ struct TVSettingsView: View {
             viewModel.refreshMDMRestrictions()
             // Load settings from storage to sync UI with actual values
             viewModel.loadRosenpassSettings()
+            viewModel.loadMLKEMSettings()
             viewModel.loadPreSharedKey()
             viewModel.loadIPv6Settings()
             viewModel.loadRemoteJobsSettings()
