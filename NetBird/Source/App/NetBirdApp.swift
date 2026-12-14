@@ -193,6 +193,11 @@ struct NetBirdApp: App {
                     .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
                         stopActivation(viewModel: viewModel)
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                        // A link not acted on yet belongs to the visit that is ending: acted
+                        // on at the next one, it would connect or disconnect long after the tap.
+                        pendingURL = nil
+                    }
                     .onReceive(NotificationCenter.default.publisher(for: .netbirdLoginNotificationTapped)) { _ in
                         viewModel.showAuthenticationRequired = true
                     }
@@ -222,6 +227,10 @@ struct NetBirdApp: App {
                     #if os(iOS)
                     .onOpenURL { url in
                         pendingURL = url
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                        // Left during the cold start: dropped as in the main view.
+                        pendingURL = nil
                     }
                     #endif
             }
