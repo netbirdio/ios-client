@@ -878,6 +878,10 @@ public class NetworkExtensionAdapter: ObservableObject {
         // Nothing is left to do on the SDK's success page, so close it
         // instead of waiting for the user to dismiss it.
         showBrowser = false
+        // The widget's login flag otherwise waits for a connected tunnel, so a
+        // tunnel start that fails after this login would keep the widget on sign-in.
+        UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)?
+            .set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
         // The management login just completed here, so the extension
         // can skip its own needs-login check (one Login RPC).
         startVPNConnection(loginVerified: true)

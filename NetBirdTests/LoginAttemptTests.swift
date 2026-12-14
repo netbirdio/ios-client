@@ -168,6 +168,32 @@ final class LoginAttemptTests: XCTestCase {
         XCTAssertFalse(adapter.showBrowser)
     }
 
+    func testSuccessOfCurrentAttemptClearsWidgetLoginFlag() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName))
+        defaults.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
+        defer { defaults.removeObject(forKey: GlobalConstants.keyWidgetLoginRequired) }
+        let adapter = NetworkExtensionAdapter()
+        let attempt = adapter.beginLoginAttempt(with: nil)
+        openBrowser(adapter)
+
+        adapter.applyLoginSuccess(attempt: attempt)
+
+        XCTAssertFalse(defaults.bool(forKey: GlobalConstants.keyWidgetLoginRequired))
+    }
+
+    func testSuccessOfReplacedAttemptKeepsWidgetLoginFlag() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName))
+        defaults.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
+        defer { defaults.removeObject(forKey: GlobalConstants.keyWidgetLoginRequired) }
+        let adapter = NetworkExtensionAdapter()
+        let old = adapter.beginLoginAttempt(with: nil)
+        _ = adapter.beginLoginAttempt(with: nil)
+
+        adapter.applyLoginSuccess(attempt: old)
+
+        XCTAssertTrue(defaults.bool(forKey: GlobalConstants.keyWidgetLoginRequired))
+    }
+
     func testFallbackURLOfCurrentAttemptOpensBrowser() {
         let adapter = NetworkExtensionAdapter()
         let attempt = adapter.beginLoginAttempt(with: nil)
