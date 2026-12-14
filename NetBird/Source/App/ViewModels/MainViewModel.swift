@@ -1107,7 +1107,9 @@ class ViewModel: ObservableObject {
         // turns ML-KEM off rather than leaving a switch that does nothing.
         if enabled && !mlkemManaged {
             configProvider.mlkemEnabled = false
-            configProvider.mlkemStrict = false
+            if !mlkemStrictManaged {
+                configProvider.mlkemStrict = false
+            }
         }
         if !commitSettings() {
             print("Failed to update rosenpass settings")
@@ -1168,7 +1170,9 @@ class ViewModel: ObservableObject {
         configProvider.mlkemEnabled = enabled
         if enabled && !rosenpassManaged {
             configProvider.rosenpassEnabled = false
-            configProvider.rosenpassPermissive = false
+            if !rosenpassPermissiveManaged {
+                configProvider.rosenpassPermissive = false
+            }
         }
         if !enabled && !mlkemStrictManaged {
             configProvider.mlkemStrict = false
@@ -1210,6 +1214,11 @@ class ViewModel: ObservableObject {
             || mdmRestrictions.features.disableUpdateSettings
     }
 
+    private var rosenpassPermissiveManaged: Bool {
+        mdmRestrictions.mdm.rosenpassPermissive || mdmRestrictions.mdm.rosenpassForcedOff
+            || mdmRestrictions.mdm.mlkemForcedOn || mdmRestrictions.features.disableUpdateSettings
+    }
+
     private struct EncryptionSettings {
         let mlkemEnabled, mlkemStrict, rosenpassEnabled, rosenpassPermissive: Bool
     }
@@ -1222,12 +1231,22 @@ class ViewModel: ObservableObject {
     }
 
     /// Puts back what a refused commit staged, so the next commit does not
-    /// carry it along and get refused for the same reason.
+    /// carry it along and get refused for the same reason. A managed field is
+    /// left alone: its getter returns the policy value, and staging that would
+    /// write the policy value into the profile.
     private func restoreEncryption(_ s: EncryptionSettings) {
-        configProvider.mlkemEnabled = s.mlkemEnabled
-        configProvider.mlkemStrict = s.mlkemStrict
-        configProvider.rosenpassEnabled = s.rosenpassEnabled
-        configProvider.rosenpassPermissive = s.rosenpassPermissive
+        if !mlkemManaged {
+            configProvider.mlkemEnabled = s.mlkemEnabled
+        }
+        if !mlkemStrictManaged {
+            configProvider.mlkemStrict = s.mlkemStrict
+        }
+        if !rosenpassManaged {
+            configProvider.rosenpassEnabled = s.rosenpassEnabled
+        }
+        if !rosenpassPermissiveManaged {
+            configProvider.rosenpassPermissive = s.rosenpassPermissive
+        }
     }
 
     /// Reloads configuration from persistent storage.
