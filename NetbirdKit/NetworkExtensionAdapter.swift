@@ -12,6 +12,9 @@ import Combine
 import Network
 import NetBirdSDK
 import os
+#if os(iOS)
+import WidgetKit
+#endif
 
 // URL opener and error listener for main-app-side OAuth login.
 // Running login in the main app avoids the NE extension's client context being
@@ -882,6 +885,12 @@ public class NetworkExtensionAdapter: ObservableObject {
         // tunnel start that fails after this login would keep the widget on sign-in.
         UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)?
             .set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
+        // Redraw now: a tunnel start that fails at once brings no status change
+        // that would redraw the widget and Control Center.
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadControls(ofKind: "io.netbird.vpn.control")
+        }
         // The management login just completed here, so the extension
         // can skip its own needs-login check (one Login RPC).
         startVPNConnection(loginVerified: true)

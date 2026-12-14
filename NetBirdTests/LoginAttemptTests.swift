@@ -170,8 +170,10 @@ final class LoginAttemptTests: XCTestCase {
 
     func testSuccessOfCurrentAttemptClearsWidgetLoginFlag() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName))
+        // Shared App Group suite: put back what the installed app had stored.
+        let stored = defaults.object(forKey: GlobalConstants.keyWidgetLoginRequired)
+        defer { defaults.set(stored, forKey: GlobalConstants.keyWidgetLoginRequired) }
         defaults.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
-        defer { defaults.removeObject(forKey: GlobalConstants.keyWidgetLoginRequired) }
         let adapter = NetworkExtensionAdapter()
         let attempt = adapter.beginLoginAttempt(with: nil)
         openBrowser(adapter)
@@ -183,8 +185,10 @@ final class LoginAttemptTests: XCTestCase {
 
     func testSuccessOfReplacedAttemptKeepsWidgetLoginFlag() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName))
+        // Shared App Group suite: put back what the installed app had stored.
+        let stored = defaults.object(forKey: GlobalConstants.keyWidgetLoginRequired)
+        defer { defaults.set(stored, forKey: GlobalConstants.keyWidgetLoginRequired) }
         defaults.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
-        defer { defaults.removeObject(forKey: GlobalConstants.keyWidgetLoginRequired) }
         let adapter = NetworkExtensionAdapter()
         let old = adapter.beginLoginAttempt(with: nil)
         _ = adapter.beginLoginAttempt(with: nil)
