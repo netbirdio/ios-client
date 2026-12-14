@@ -340,7 +340,11 @@ struct NetBirdApp: App {
     #if os(iOS)
     /// Handles deep link URLs from the Home Screen widget.
     private func handleWidgetURL(_ url: URL, viewModel: ViewModel) {
-        switch WidgetURLAction.resolve(url, state: viewModel.vpnDisplayState) {
+        switch WidgetURLAction.resolve(
+            url,
+            state: viewModel.vpnDisplayState,
+            loginInProgress: viewModel.networkExtensionAdapter.showBrowser
+        ) {
         case .connect:
             viewModel.connect()
         case .disconnect:
@@ -359,14 +363,18 @@ enum WidgetURLAction: Equatable {
     case disconnect
     case none
 
-    static func resolve(_ url: URL, state: VPNDisplayState) -> WidgetURLAction {
+    /// - Parameter loginInProgress: the sign-in browser is open
+    ///   (`NetworkExtensionAdapter.showBrowser`).
+    static func resolve(_ url: URL, state: VPNDisplayState, loginInProgress: Bool = false) -> WidgetURLAction {
         guard url.scheme == "netbird" else { return .none }
         switch url.host {
         case "login", "connect":
             // The widget can still draw a login link after the tunnel is up again:
             // iOS delays widget reloads asked for by the tunnel extension. Connecting
             // a running tunnel restarts it, so only a stopped tunnel connects.
-            return state == .disconnected ? .connect : .none
+            // An open sign-in is left alone: a connect would start a new login and
+            // drop it, while its browser stays on the old one.
+            return state == .disconnected && !loginInProgress ? .connect : .none
         case "disconnect":
             return state == .connected ? .disconnect : .none
         default:

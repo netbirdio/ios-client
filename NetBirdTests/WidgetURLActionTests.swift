@@ -33,6 +33,11 @@ final class WidgetURLActionTests: XCTestCase {
         XCTAssertEqual(WidgetURLAction.resolve(disconnect, state: .disconnecting), .none)
     }
 
+    func testLoginAndConnectLinksLeaveAnOpenSignInAlone() {
+        XCTAssertEqual(WidgetURLAction.resolve(login, state: .disconnected, loginInProgress: true), .none)
+        XCTAssertEqual(WidgetURLAction.resolve(connect, state: .disconnected, loginInProgress: true), .none)
+    }
+
     func testOtherLinksDoNothing() {
         XCTAssertEqual(WidgetURLAction.resolve(URL(string: "netbird://unknown")!, state: .disconnected), .none)
         XCTAssertEqual(WidgetURLAction.resolve(URL(string: "https://login")!, state: .disconnected), .none)
