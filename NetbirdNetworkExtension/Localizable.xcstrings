@@ -1,7 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Always" : {
 
+    },
+    "Do Nothing" : {
+
+    },
+    "Except On" : {
+
+    },
+    "MDM policy applied" : {
+
+    },
+    "NetBird configuration was updated by your IT policy." : {
+
+    },
+    "Never" : {
+
+    },
+    "Only On" : {
+
+    },
+    "Re-authentication required. Tap to log in and restore your VPN connection." : {
+
+    },
+    "This setting is managed by your organization and cannot be changed." : {
+
+    },
+    "VPN Disconnected" : {
+
+    }
   },
   "version" : "1.0"
 }
