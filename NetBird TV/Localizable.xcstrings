@@ -78,12 +78,6 @@
     "Connect to NetBird to see your peers,\nor add devices to your network." : {
 
     },
-    "Connected" : {
-
-    },
-    "Connecting" : {
-
-    },
     "Connecting..." : {
 
     },
@@ -106,9 +100,6 @@
 
     },
     "Disabled" : {
-
-    },
-    "Disconnected" : {
 
     },
     "Disconnecting..." : {
@@ -148,9 +139,6 @@
 
     },
     "IP addresses" : {
-
-    },
-    "Idle" : {
 
     },
     "Info" : {
@@ -377,6 +365,86 @@
     },
     "docs.netbird.io" : {
 
+    },
+    "peer.filter.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.filter.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.filter.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "peer.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.status.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.status.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "vpn.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "vpn.status.disconnected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnected"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

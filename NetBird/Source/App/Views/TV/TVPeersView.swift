@@ -355,9 +355,9 @@ struct TVFilterBar: View {
         case "All": return String(localized: "All")
         case "Enabled": return String(localized: "Enabled")
         case "Disabled": return String(localized: "Disabled")
-        case "Connected": return String(localized: "Connected")
-        case "Connecting": return String(localized: "Connecting")
-        case "Idle": return String(localized: "Idle")
+        case "Connected": return String(localized: "peer.filter.connected", defaultValue: "Connected")
+        case "Connecting": return String(localized: "peer.filter.connecting", defaultValue: "Connecting")
+        case "Idle": return String(localized: "peer.filter.idle", defaultValue: "Idle")
         default: return option
         }
     }

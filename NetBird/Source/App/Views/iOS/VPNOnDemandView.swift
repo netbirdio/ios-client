@@ -136,7 +136,7 @@ struct VPNOnDemandView: View {
                         Text(ssid)
                             .foregroundColor(Color("TextPrimary"))
                         Spacer()
-                        Text("Connected")
+                        Text(String(localized: "wifi.network.connected", defaultValue: "Connected"))
                             .font(.caption)
                             .foregroundColor(Color("TextSecondary"))
                     }

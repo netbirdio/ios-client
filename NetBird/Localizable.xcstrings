@@ -107,12 +107,6 @@
     "Connect Only On These Wi-Fi Networks" : {
 
     },
-    "Connected" : {
-      "comment" : "VoiceOver value for VPN toggle when connected"
-    },
-    "Connecting" : {
-      "comment" : "VoiceOver value for VPN toggle while connecting"
-    },
     "Connecting..." : {
 
     },
@@ -172,12 +166,6 @@
     },
     "Disabled" : {
 
-    },
-    "Disconnected" : {
-      "comment" : "VoiceOver value for VPN toggle when disconnected"
-    },
-    "Disconnecting" : {
-      "comment" : "VoiceOver value for VPN toggle while disconnecting"
     },
     "Disconnecting..." : {
 
@@ -240,9 +228,6 @@
 
     },
     "IPv6" : {
-
-    },
-    "Idle" : {
 
     },
     "Information" : {
@@ -630,11 +615,145 @@
     "never" : {
 
     },
+    "peer.filter.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.filter.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.filter.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "peer.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.status.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.status.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
     "search peers" : {
 
     },
     "search resources" : {
 
+    },
+    "vpn.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "vpn.status.disconnected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    },
+    "vpn.toggle.connected" : {
+      "comment" : "VoiceOver value for VPN toggle when connected",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "vpn.toggle.connecting" : {
+      "comment" : "VoiceOver value for VPN toggle while connecting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "vpn.toggle.disconnected" : {
+      "comment" : "VoiceOver value for VPN toggle when disconnected",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    },
+    "vpn.toggle.disconnecting" : {
+      "comment" : "VoiceOver value for VPN toggle while disconnecting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnecting"
+          }
+        }
+      }
+    },
+    "wifi.network.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
     },
     "© %@ NetBird all rights reserved" : {
 

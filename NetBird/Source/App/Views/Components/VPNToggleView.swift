@@ -31,13 +31,13 @@ struct VPNToggleView: View {
     private var accessibilityValueText: String {
         switch vpnState {
         case .connected:
-            return String(localized: "Connected", comment: "VoiceOver value for VPN toggle when connected")
+            return String(localized: "vpn.toggle.connected", defaultValue: "Connected", comment: "VoiceOver value for VPN toggle when connected")
         case .connecting:
-            return String(localized: "Connecting", comment: "VoiceOver value for VPN toggle while connecting")
+            return String(localized: "vpn.toggle.connecting", defaultValue: "Connecting", comment: "VoiceOver value for VPN toggle while connecting")
         case .disconnecting:
-            return String(localized: "Disconnecting", comment: "VoiceOver value for VPN toggle while disconnecting")
+            return String(localized: "vpn.toggle.disconnecting", defaultValue: "Disconnecting", comment: "VoiceOver value for VPN toggle while disconnecting")
         case .disconnected:
-            return String(localized: "Disconnected", comment: "VoiceOver value for VPN toggle when disconnected")
+            return String(localized: "vpn.toggle.disconnected", defaultValue: "Disconnected", comment: "VoiceOver value for VPN toggle when disconnected")
         }
     }
 

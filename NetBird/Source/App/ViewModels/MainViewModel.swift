@@ -1604,13 +1604,13 @@ class ViewModel: ObservableObject {
 extension ViewModel {
     var localizedExtensionStateText: String {
         switch extensionStateText {
-        case "Connected": return String(localized: "Connected")
+        case "Connected": return String(localized: "vpn.status.connected", defaultValue: "Connected")
         case "Offline": return String(localized: "Offline")
         case "No network": return String(localized: "No network")
         case "Reconnecting...": return String(localized: "Reconnecting...")
         case "Connecting...": return String(localized: "Connecting...")
         case "Disconnecting...": return String(localized: "Disconnecting...")
-        case "Disconnected": return String(localized: "Disconnected")
+        case "Disconnected": return String(localized: "vpn.status.disconnected", defaultValue: "Disconnected")
         default: return extensionStateText
         }
     }
