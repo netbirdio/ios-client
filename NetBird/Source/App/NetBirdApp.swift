@@ -104,6 +104,21 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return true
     }
 
+    /// Hands a quick action that launched the app to the activation path, and
+    /// installs the scene delegate that receives the ones tapped later.
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        if let item = options.shortcutItem {
+            QuickActionRouter.receive(item)
+        }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = QuickActionSceneDelegate.self
+        return configuration
+    }
+
     // Show notification banner even when app is in foreground
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -198,6 +213,11 @@ struct NetBirdApp: App {
                         // on at the next one, it would connect or disconnect long after the tap.
                         pendingURL = nil
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: AppActionInbox.didSubmit)) { _ in
+                        if UIApplication.shared.applicationState == .active {
+                            startActivation(viewModel: viewModel)
+                        }
+                    }
                     .onReceive(NotificationCenter.default.publisher(for: .netbirdLoginNotificationTapped)) { _ in
                         viewModel.showAuthenticationRequired = true
                     }
@@ -289,9 +309,15 @@ struct NetBirdApp: App {
             // After the state load: on a cold launch the view model still holds its
             // default state, and a link acted on it can connect a running tunnel.
             // Before checkLoginRequiredFlag: a login link starts the login itself.
+            if let url = QuickActionRouter.takePendingURL() {
+                pendingURL = url
+            }
             if let url = pendingURL {
                 pendingURL = nil
                 handleWidgetURL(url, viewModel: viewModel)
+            }
+            if let pending = AppActionInbox.shared.take() {
+                pending.completion(handleAppAction(pending.action, viewModel: viewModel))
             }
             #endif
             viewModel.checkExtensionState()
@@ -351,6 +377,36 @@ struct NetBirdApp: App {
             viewModel.close()
         case .none:
             break
+        }
+    }
+
+    private func handleAppAction(_ action: AppAction, viewModel: ViewModel) -> Result<String, AppActionError> {
+        viewModel.refreshMDMRestrictions()
+        let context = AppActionContext(
+            profiles: ProfileManager.shared.listProfiles(),
+            profilesManaged: viewModel.mdmRestrictions.features.disableProfiles,
+            loginInProgress: viewModel.networkExtensionAdapter.showBrowser,
+            isConnected: viewModel.vpnDisplayState == .connected,
+            routes: viewModel.routeViewModel.routeInfo,
+            networksManaged: viewModel.mdmRestrictions.features.disableNetworks
+        )
+        switch AppActionResolution.resolve(action, in: context) {
+        case .switchProfile(let id):
+            do {
+                try viewModel.switchProfile(toID: id)
+                return .success("Switched to \(viewModel.activeProfileName). Connect NetBird VPN to use it.")
+            } catch {
+                return .failure(AppActionError(error.localizedDescription))
+            }
+        case .setExitNode(let name):
+            let routes = viewModel.routeViewModel
+            routes.setExitNode(name.flatMap { name in routes.exitNodes.first { $0.name == name } })
+            return .success(name.map { "Using \($0) as exit node." } ?? "Stopped using an exit node.")
+        case .showPeers:
+            viewModel.showPeersRequested = true
+            return .success("")
+        case .refused(let reason):
+            return .failure(AppActionError(reason))
         }
     }
     #endif
