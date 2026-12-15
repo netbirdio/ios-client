@@ -95,6 +95,8 @@ class ViewModel: ObservableObject {
     
     @Published var rosenpassEnabled = false
     @Published var rosenpassPermissive = false
+    @Published var mlkemEnabled = false
+    @Published var mlkemStrict = false
     @Published var presharedKey = ""
     @Published var server: String = ""
     @Published var setupKey: String = ""
@@ -149,6 +151,7 @@ class ViewModel: ObservableObject {
     @Published var onDemandWiFiNetworks: [String] = []
     @Published var knownSSIDs: [String] = []
     @Published var showRosenpassChangedAlert = false
+    @Published var showMLKEMChangedAlert = false
     /// MDM enforcement snapshot rendered by the Go layer. `.empty` means no
     /// policy is in force, which is also the state on any read failure - a
     /// broken policy must not lock the user out of their own settings.
@@ -868,6 +871,8 @@ class ViewModel: ObservableObject {
         // Reset @Published properties to reflect cleared state in UI
         self.rosenpassEnabled = false
         self.rosenpassPermissive = false
+        self.mlkemEnabled = false
+        self.mlkemStrict = false
         self.presharedKey = ""
         self.presharedKeySecure = false
     }
@@ -1021,6 +1026,7 @@ class ViewModel: ObservableObject {
         // getters return the enforced value once a key is managed, so re-read
         // them here rather than waiting for the next onAppear.
         loadRosenpassSettings()
+        loadMLKEMSettings()
         loadIPv6Settings()
         forceRelayConnection = getForcedRelayConnectionEnabled()
         presharedKeySecure = configProvider.hasPreSharedKey
@@ -1096,12 +1102,24 @@ class ViewModel: ObservableObject {
     func setRosenpassEnabled(enabled: Bool) {
         // Update @Published property for immediate UI feedback
         self.rosenpassEnabled = enabled
+        // A reload also fires the onChange that calls this; without the guard
+        // it would commit again and, below, undo an ML-KEM change.
+        guard enabled != configProvider.rosenpassEnabled else { return }
 
         // Persist to storage (on tvOS this writes directly to config JSON)
         configProvider.rosenpassEnabled = enabled
+        // The engine skips Rosenpass while ML-KEM runs, so turning Rosenpass on
+        // turns ML-KEM off rather than leaving a switch that does nothing.
+        if enabled && !mlkemManaged {
+            configProvider.mlkemEnabled = false
+            if !mlkemStrictManaged {
+                configProvider.mlkemStrict = false
+            }
+        }
         if !commitSettings() {
             print("Failed to update rosenpass settings")
         }
+        loadMLKEMSettings()
 
         #if os(tvOS)
         // Show reconnect alert if currently connected
@@ -1131,11 +1149,122 @@ class ViewModel: ObservableObject {
     func setRosenpassPermissive(permissive: Bool) {
         // Update @Published property for immediate UI feedback
         self.rosenpassPermissive = permissive
+        guard permissive != configProvider.rosenpassPermissive else { return }
 
         // Persist to storage (on tvOS this writes directly to config JSON)
         configProvider.rosenpassPermissive = permissive
         if !commitSettings() {
             print("Failed to update rosenpass permissive settings")
+        }
+    }
+
+    func loadMLKEMSettings() {
+        self.mlkemEnabled = configProvider.mlkemEnabled
+        self.mlkemStrict = configProvider.mlkemStrict
+    }
+
+    /// Stores ML-KEM on or off. Turning it on turns Rosenpass off, since the
+    /// two cannot run together; turning it off clears strict mode with it.
+    func setMLKEMEnabled(enabled: Bool) {
+        // A refresh or a rollback also fires the onChange that calls this.
+        guard !mlkemManaged, enabled != configProvider.mlkemEnabled else {
+            loadMLKEMSettings()
+            return
+        }
+        let before = encryptionSnapshot()
+        configProvider.mlkemEnabled = enabled
+        if enabled && !rosenpassManaged {
+            configProvider.rosenpassEnabled = false
+            if !rosenpassPermissiveManaged {
+                configProvider.rosenpassPermissive = false
+            }
+        }
+        if !enabled && !mlkemStrictManaged {
+            configProvider.mlkemStrict = false
+        }
+        if commitSettings() {
+            alertReconnectForMLKEM()
+        } else {
+            print("Failed to update ML-KEM settings")
+            restoreEncryption(before)
+        }
+        loadMLKEMSettings()
+        loadRosenpassSettings()
+    }
+
+    func setMLKEMStrict(strict: Bool) {
+        guard !mlkemStrictManaged, strict != configProvider.mlkemStrict else {
+            loadMLKEMSettings()
+            return
+        }
+        let before = encryptionSnapshot()
+        configProvider.mlkemStrict = strict
+        if commitSettings() {
+            alertReconnectForMLKEM()
+        } else {
+            print("Failed to update ML-KEM strict settings")
+            restoreEncryption(before)
+        }
+        loadMLKEMSettings()
+    }
+
+    /// The tunnel reads the ML-KEM settings only when it starts.
+    private func alertReconnectForMLKEM() {
+        guard extensionState == .connected else { return }
+        #if os(tvOS)
+        showRosenpassChangedAlert = true
+        #else
+        showMLKEMChangedAlert = true
+        #endif
+    }
+
+    private var mlkemManaged: Bool {
+        mdmRestrictions.mdm.mlkemEnabled || mdmRestrictions.mdm.rosenpassForcedOn
+            || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private var mlkemStrictManaged: Bool {
+        mdmRestrictions.mdm.mlkemStrict || mdmRestrictions.mdm.mlkemForcedOff
+            || mdmRestrictions.mdm.rosenpassForcedOn || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private var rosenpassManaged: Bool {
+        mdmRestrictions.mdm.rosenpassEnabled || mdmRestrictions.mdm.mlkemForcedOn
+            || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private var rosenpassPermissiveManaged: Bool {
+        mdmRestrictions.mdm.rosenpassPermissive || mdmRestrictions.mdm.rosenpassForcedOff
+            || mdmRestrictions.mdm.mlkemForcedOn || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private struct EncryptionSettings {
+        let mlkemEnabled, mlkemStrict, rosenpassEnabled, rosenpassPermissive: Bool
+    }
+
+    private func encryptionSnapshot() -> EncryptionSettings {
+        EncryptionSettings(mlkemEnabled: configProvider.mlkemEnabled,
+                           mlkemStrict: configProvider.mlkemStrict,
+                           rosenpassEnabled: configProvider.rosenpassEnabled,
+                           rosenpassPermissive: configProvider.rosenpassPermissive)
+    }
+
+    /// Puts back what a refused commit staged, so the next commit does not
+    /// carry it along and get refused for the same reason. A managed field is
+    /// left alone: its getter returns the policy value, and staging that would
+    /// write the policy value into the profile.
+    private func restoreEncryption(_ s: EncryptionSettings) {
+        if !mlkemManaged {
+            configProvider.mlkemEnabled = s.mlkemEnabled
+        }
+        if !mlkemStrictManaged {
+            configProvider.mlkemStrict = s.mlkemStrict
+        }
+        if !rosenpassManaged {
+            configProvider.rosenpassEnabled = s.rosenpassEnabled
+        }
+        if !rosenpassPermissiveManaged {
+            configProvider.rosenpassPermissive = s.rosenpassPermissive
         }
     }
 
@@ -1145,6 +1274,7 @@ class ViewModel: ObservableObject {
         configProvider.reload()
         // Sync @Published properties with reloaded config values
         loadRosenpassSettings()
+        loadMLKEMSettings()
     }
 
     /// Switches connection display data to the given profile's cached values.

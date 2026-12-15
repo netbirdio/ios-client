@@ -165,4 +165,31 @@ final class MDMRestrictionsTests: XCTestCase {
         XCTAssertFalse(MDMRestrictions.decode(#"{"mdm":{}}"#).mdm.forceRelay)
         XCTAssertFalse(MDMRestrictions.empty.mdm.forceRelay)
     }
+
+    func testMLKEMKeysAreManagedOnlyWhenPresent() {
+        let r = MDMRestrictions.decode(#"{"mdm":{"mlkemEnabled":true,"mlkemStrict":true,"mlkemForcedOn":true}}"#)
+        XCTAssertTrue(r.mdm.mlkemEnabled)
+        XCTAssertTrue(r.mdm.mlkemStrict)
+        XCTAssertTrue(r.mdm.mlkemForcedOn)
+        XCTAssertFalse(r.mdm.mlkemForcedOff)
+
+        XCTAssertFalse(MDMRestrictions.empty.mdm.mlkemEnabled)
+        XCTAssertFalse(MDMRestrictions.empty.mdm.mlkemStrict)
+        XCTAssertFalse(MDMRestrictions.empty.mdm.mlkemForcedOn)
+    }
+
+    /// A managed feature the policy does not turn on is held off, which locks
+    /// the controls that only make sense while it runs.
+    func testManagedFeatureNotForcedOnIsForcedOff() {
+        let off = MDMRestrictions.decode(#"{"mdm":{"mlkemEnabled":true,"rosenpassEnabled":true}}"#)
+        XCTAssertTrue(off.mdm.mlkemForcedOff)
+        XCTAssertTrue(off.mdm.rosenpassForcedOff)
+
+        let on = MDMRestrictions.decode(#"{"mdm":{"rosenpassEnabled":true,"rosenpassForcedOn":true}}"#)
+        XCTAssertTrue(on.mdm.rosenpassForcedOn)
+        XCTAssertFalse(on.mdm.rosenpassForcedOff)
+
+        XCTAssertFalse(MDMRestrictions.empty.mdm.mlkemForcedOff)
+        XCTAssertFalse(MDMRestrictions.empty.mdm.rosenpassForcedOff)
+    }
 }
