@@ -13,6 +13,7 @@ import NetBirdSDK
 struct iOSSettingsView: View {
     @EnvironmentObject var viewModel: ViewModel
     @ObservedObject private var languageStore = AppLanguageStore.shared
+    @AppStorage(QuickAction.keyShowNames) private var quickActionNames = true
 
     var body: some View {
         List {
@@ -54,6 +55,15 @@ struct iOSSettingsView: View {
                         }
                     }
                 }
+                }
+
+                Section(
+                    header: Text("Home Screen"),
+                    footer: Text("Touch and hold the NetBird icon for quick actions. They can show exit node and profile names without unlocking the app.")
+                ) {
+                    Toggle("Names in Quick Actions", isOn: $quickActionNames)
+                        .foregroundColor(Color("TextPrimary"))
+                        .onChange(of: quickActionNames) { _ in viewModel.updateQuickActions() }
                 }
 
                 Section(header: Text("Settings")) {

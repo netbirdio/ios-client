@@ -245,6 +245,8 @@
 		CC0002012F30000200000001 /* AppActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0002002F30000200000001 /* AppActions.swift */; };
 		CC0003012F30000300000001 /* ExitNodeSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0003002F30000300000001 /* ExitNodeSelectionTests.swift */; };
 		CC0004012F30000400000001 /* AppActionResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0004002F30000400000001 /* AppActionResolutionTests.swift */; };
+		CC0005012F30000500000001 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0005002F30000500000001 /* QuickActions.swift */; };
+		CC0006012F30000600000001 /* QuickActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0006002F30000600000001 /* QuickActionTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -461,6 +463,8 @@
 		CC0002002F30000200000001 /* AppActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppActions.swift; sourceTree = "<group>"; };
 		CC0003002F30000300000001 /* ExitNodeSelectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitNodeSelectionTests.swift; sourceTree = "<group>"; };
 		CC0004002F30000400000001 /* AppActionResolutionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppActionResolutionTests.swift; sourceTree = "<group>"; };
+		CC0005002F30000500000001 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
+		CC0006002F30000600000001 /* QuickActionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuickActionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -789,6 +793,7 @@
 				443782BE2EDF284A00F9FA94 /* Platform */,
 				50A8911A2A792A15007C48FC /* NetBirdApp.swift */,
 				CC0002002F30000200000001 /* AppActions.swift */,
+				CC0005002F30000500000001 /* QuickActions.swift */,
 				50E607FF2A794F8200BAF09B /* Views */,
 				50E608012A7950C000BAF09B /* ViewModels */,
 			);
@@ -824,6 +829,7 @@
 				AA0016002F22001600000001 /* WidgetURLActionTests.swift */,
 				CC0003002F30000300000001 /* ExitNodeSelectionTests.swift */,
 				CC0004002F30000400000001 /* AppActionResolutionTests.swift */,
+				CC0006002F30000600000001 /* QuickActionTests.swift */,
 			);
 			path = NetBirdTests;
 			sourceTree = "<group>";
@@ -1307,6 +1313,7 @@
 				509CCD6A2BE908C000B7C2D8 /* RoutesViewModel.swift in Sources */,
 				50A8911B2A792A15007C48FC /* NetBirdApp.swift in Sources */,
 				CC0002012F30000200000001 /* AppActions.swift in Sources */,
+				CC0005012F30000500000001 /* QuickActions.swift in Sources */,
 				CC0001012F30000100000001 /* ExitNodeSelection.swift in Sources */,
 				509CCD6E2BE90D2100B7C2D8 /* RouteTabView.swift in Sources */,
 				E1D0E0032F80000200000001 /* ExitNodeSelectorCard.swift in Sources */,
@@ -1384,6 +1391,7 @@
 				AA0016012F22001600000001 /* WidgetURLActionTests.swift in Sources */,
 				CC0003012F30000300000001 /* ExitNodeSelectionTests.swift in Sources */,
 				CC0004012F30000400000001 /* AppActionResolutionTests.swift in Sources */,
+				CC0006012F30000600000001 /* QuickActionTests.swift in Sources */,
 				E2A000042F90000100000001 /* NetworkReconnectionStateTests.swift in Sources */,
 				E2A000092F90000100000001 /* NetworkSettingsLogLineTests.swift in Sources */,
 				AA0011012F22001100000001 /* MDMBridgeIntegrationTests.swift in Sources */,
