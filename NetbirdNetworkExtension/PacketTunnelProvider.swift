@@ -1083,6 +1083,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     func signalLoginRequired() {
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         userDefaults?.set(true, forKey: GlobalConstants.keyLoginRequired)
+        userDefaults?.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
         userDefaults?.synchronize()
         AppLogger.shared.log("Login required flag set in shared container")
 
@@ -1322,6 +1323,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let defaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         defaults?.set(status, forKey: GlobalConstants.keyWidgetVPNStatus)
+        if status == "connected" {
+            defaults?.set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
+        }
         AppLogger.shared.log("updateWidgetStatus: \(status)")
         // For "connected", delay the reload by 1 s so the NE connection status has time
         // to propagate from the tunnel process to the widget extension process before

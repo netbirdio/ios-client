@@ -40,7 +40,7 @@ struct VPNStatusProvider: TimelineProvider {
         let defaults = UserDefaults(suiteName: WidgetConstants.appGroupSuite)
         let ip = defaults?.string(forKey: WidgetConstants.keyIP) ?? ""
         let fqdn = defaults?.string(forKey: WidgetConstants.keyFQDN) ?? ""
-        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyLoginRequired) ?? false
+        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyWidgetLoginRequired) ?? false
         let configPathStored = defaults?.string(forKey: WidgetConstants.keyActiveConfigPath) != nil
 
         NETunnelProviderManager.loadAllFromPreferences { managers, error in
@@ -63,6 +63,7 @@ struct VPNStatusProvider: TimelineProvider {
                     neWasTransitioning = true
                 }
                 if neStatus == .connected && loginRequired {
+                    defaults?.set(false, forKey: WidgetConstants.keyWidgetLoginRequired)
                     defaults?.set(false, forKey: WidgetConstants.keyLoginRequired)
                     effectiveLoginRequired = false
                 }
