@@ -193,6 +193,13 @@ class RoutesViewModel: ObservableObject {
                 switch result {
                 case .success(let details):
                     self.routeInfo = details.routeSelectionInfo
+                    #if os(iOS)
+                    // Offered by the Shortcuts exit node picker while the tunnel is down.
+                    Preferences.sharedUserDefaults()?.set(
+                        ExitNodeSelection.exitNodes(in: details.routeSelectionInfo).map(\.name),
+                        forKey: GlobalConstants.keyWidgetExitNodes
+                    )
+                    #endif
                     print("Route count: \(details.routeSelectionInfo.count)")
                 case .failure(let error):
                     // A request that never reached the core says nothing about the network

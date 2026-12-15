@@ -35,5 +35,25 @@ struct NetBirdShortcuts: AppShortcutsProvider {
             shortTitle: "VPN Status",
             systemImageName: "network"
         )
+
+        AppShortcut(
+            intent: SetExitNodeIntent(),
+            phrases: [
+                "Set \(.applicationName) exit node",
+                "Change \(.applicationName) exit node"
+            ],
+            shortTitle: "Set Exit Node",
+            systemImageName: "arrow.triangle.branch"
+        )
+
+        AppShortcut(
+            intent: GetExitNodeIntent(),
+            phrases: [
+                "\(.applicationName) exit node",
+                "Which \(.applicationName) exit node is in use"
+            ],
+            shortTitle: "Exit Node",
+            systemImageName: "signpost.right"
+        )
     }
 }
