@@ -36,9 +36,9 @@ struct PeerDetailSheet: View {
                     detailRow("Status", peer.localizedConnStatus)
                     detailRow("Last status update", relativeDateText)
                     detailRow("Connection type", peer.relayed ? String(localized: "Relayed") : "P2P")
-                    detailRow("Direct", peer.direct.description)
+                    detailRow("Direct", yesNo(peer.direct))
                     detailRow("Latency", peer.latency)
-                    detailRow("Quantum resistance", peer.rosenpassEnabled.description)
+                    detailRow("Quantum resistance", yesNo(peer.rosenpassEnabled))
                 }
 
                 Section(header: Text("ICE")) {
@@ -83,6 +83,10 @@ struct PeerDetailSheet: View {
                 .multilineTextAlignment(.trailing)
         }
         .font(.subheadline)
+    }
+
+    private func yesNo(_ value: Bool) -> String {
+        value ? String(localized: "Yes") : String(localized: "No")
     }
 
     private func updateRelativeDate() {

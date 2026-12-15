@@ -62,7 +62,7 @@ struct AddProfileSheet: View {
                         MDMManagedBadge()
                     }
                     } else {
-                    TextField("https://api.netbird.io", text: $managementServerUrl)
+                    TextField(defaultManagementServerUrl, text: $managementServerUrl)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
