@@ -1493,8 +1493,8 @@ class ViewModel: ObservableObject {
             center.removeDeliveredNotifications(withIdentifiers: [GlobalConstants.notificationLoginRequired])
 
             let content = UNMutableNotificationContent()
-            content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-            content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+            content.title = String(localized: "VPN Disconnected")
+            content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
             content.sound = .default
 
             let request = UNNotificationRequest(

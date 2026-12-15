@@ -985,8 +985,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         userDefaults?.synchronize()
 
         let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("notification_mdm_policy_applied_title", value: "MDM policy applied", comment: "")
-        content.body = NSLocalizedString("notification_mdm_policy_applied_body", value: "NetBird configuration was updated by your IT policy.", comment: "")
+        content.title = String(localized: "MDM policy applied")
+        content.body = String(localized: "NetBird configuration was updated by your IT policy.")
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: GlobalConstants.notificationMDMPolicyApplied,
@@ -1097,8 +1097,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // (always .notDetermined), not the containing app's granted permission.
         // Attempt delivery unconditionally and let the system reject if needed.
         let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-        content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+        content.title = String(localized: "VPN Disconnected")
+        content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
         content.sound = .default
 
         // Delayed so the main app process (if backgrounded) can cancel this pending request

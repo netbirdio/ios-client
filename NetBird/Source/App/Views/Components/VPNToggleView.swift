@@ -31,13 +31,13 @@ struct VPNToggleView: View {
     private var accessibilityValueText: String {
         switch vpnState {
         case .connected:
-            return NSLocalizedString("Connected", comment: "VoiceOver value for VPN toggle when connected")
+            return String(localized: "Connected", comment: "VoiceOver value for VPN toggle when connected")
         case .connecting:
-            return NSLocalizedString("Connecting", comment: "VoiceOver value for VPN toggle while connecting")
+            return String(localized: "Connecting", comment: "VoiceOver value for VPN toggle while connecting")
         case .disconnecting:
-            return NSLocalizedString("Disconnecting", comment: "VoiceOver value for VPN toggle while disconnecting")
+            return String(localized: "Disconnecting", comment: "VoiceOver value for VPN toggle while disconnecting")
         case .disconnected:
-            return NSLocalizedString("Disconnected", comment: "VoiceOver value for VPN toggle when disconnected")
+            return String(localized: "Disconnected", comment: "VoiceOver value for VPN toggle when disconnected")
         }
     }
 
@@ -50,8 +50,8 @@ struct VPNToggleView: View {
             return ""
         default:
             return isOn
-                ? NSLocalizedString("Disconnects the VPN", comment: "VoiceOver hint for VPN toggle when connected")
-                : NSLocalizedString("Connects the VPN", comment: "VoiceOver hint for VPN toggle when disconnected")
+                ? String(localized: "Disconnects the VPN", comment: "VoiceOver hint for VPN toggle when connected")
+                : String(localized: "Connects the VPN", comment: "VoiceOver hint for VPN toggle when disconnected")
         }
     }
 
@@ -94,7 +94,7 @@ struct VPNToggleView: View {
         // Accessibility: expose the custom shapes as a single toggle control so
         // VoiceOver can focus, announce, and activate it.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(NSLocalizedString("VPN Connection", comment: "VoiceOver label for the main connect/disconnect toggle")))
+        .accessibilityLabel(Text(String(localized: "VPN Connection", comment: "VoiceOver label for the main connect/disconnect toggle")))
         .accessibilityValue(Text(accessibilityValueText))
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isOn ? .isSelected : [])
