@@ -3,7 +3,7 @@
 //  NetBird
 //
 //  Actions that reach the app from outside its UI (Shortcuts, and Home
-//  Screen quick actions) without a URL. They are not deep links on purpose:
+//  Screen quick actions, see QuickActions.swift) without a URL. They are not deep links on purpose:
 //  any app or web page can open a netbird:// URL, and switching the profile
 //  disconnects the VPN. They take the same activation path as the widget's
 //  deep links, so they run once the app is active and its state is loaded.
@@ -13,6 +13,9 @@ import Foundation
 
 enum AppAction: Equatable {
     case switchProfile(id: String)
+    /// A route name, or nil to stop using an exit node.
+    case setExitNode(name: String?)
+    case showPeers
 }
 
 /// The app state an `AppAction` is resolved against.
@@ -20,12 +23,17 @@ struct AppActionContext {
     var profiles: [Profile] = []
     var profilesManaged = false
     var loginInProgress = false
+    var isConnected = false
+    var routes: [RoutesSelectionInfo] = []
+    var networksManaged = false
 }
 
 /// What an `AppAction` comes to in the current state. Kept apart from the
 /// view model so the order of the checks can be unit tested.
 enum AppActionResolution: Equatable {
     case switchProfile(id: String)
+    case setExitNode(name: String?)
+    case showPeers
     /// Nothing to do, with the reason for the caller to show.
     case refused(String)
 
@@ -47,6 +55,25 @@ enum AppActionResolution: Equatable {
                 return .refused("Finish signing in first.")
             }
             return .switchProfile(id: id)
+
+        case .setExitNode(let name):
+            if context.networksManaged {
+                return .refused("Exit nodes are managed by your organization.")
+            }
+            guard context.isConnected else {
+                return .refused("Connect NetBird VPN to change the exit node.")
+            }
+            do {
+                if try ExitNodeSelection.plan(routes: context.routes, target: name).isEmpty {
+                    return .refused(name.map { "\($0) is already the exit node." } ?? "No exit node is in use.")
+                }
+            } catch {
+                return .refused("Exit node \(name ?? "") is not available.")
+            }
+            return .setExitNode(name: name)
+
+        case .showPeers:
+            return .showPeers
         }
     }
 }

@@ -104,6 +104,21 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return true
     }
 
+    /// Hands a quick action that launched the app to the activation path, and
+    /// installs the scene delegate that receives the ones tapped later.
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        if let item = options.shortcutItem {
+            QuickActionRouter.receive(item)
+        }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = QuickActionSceneDelegate.self
+        return configuration
+    }
+
     // Show notification banner even when app is in foreground
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -294,6 +309,9 @@ struct NetBirdApp: App {
             // After the state load: on a cold launch the view model still holds its
             // default state, and a link acted on it can connect a running tunnel.
             // Before checkLoginRequiredFlag: a login link starts the login itself.
+            if let url = QuickActionRouter.takePendingURL() {
+                pendingURL = url
+            }
             if let url = pendingURL {
                 pendingURL = nil
                 handleWidgetURL(url, viewModel: viewModel)
@@ -367,7 +385,10 @@ struct NetBirdApp: App {
         let context = AppActionContext(
             profiles: ProfileManager.shared.listProfiles(),
             profilesManaged: viewModel.mdmRestrictions.features.disableProfiles,
-            loginInProgress: viewModel.networkExtensionAdapter.showBrowser
+            loginInProgress: viewModel.networkExtensionAdapter.showBrowser,
+            isConnected: viewModel.vpnDisplayState == .connected,
+            routes: viewModel.routeViewModel.routeInfo,
+            networksManaged: viewModel.mdmRestrictions.features.disableNetworks
         )
         switch AppActionResolution.resolve(action, in: context) {
         case .switchProfile(let id):
@@ -377,6 +398,13 @@ struct NetBirdApp: App {
             } catch {
                 return .failure(AppActionError(error.localizedDescription))
             }
+        case .setExitNode(let name):
+            let routes = viewModel.routeViewModel
+            routes.setExitNode(name.flatMap { name in routes.exitNodes.first { $0.name == name } })
+            return .success(name.map { "Using \($0) as exit node." } ?? "Stopped using an exit node.")
+        case .showPeers:
+            viewModel.showPeersRequested = true
+            return .success("")
         case .refused(let reason):
             return .failure(AppActionError(reason))
         }
