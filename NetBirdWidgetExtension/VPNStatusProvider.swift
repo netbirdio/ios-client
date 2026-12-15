@@ -81,7 +81,8 @@ struct VPNStatusProvider: TimelineProvider {
                 fqdn: fqdn,
                 needsAppSetup: manager == nil || !configPathStored || effectiveLoginRequired,
                 loginRequired: effectiveLoginRequired,
-                neWasTransitioning: neWasTransitioning
+                neWasTransitioning: neWasTransitioning,
+                onDemandEnabled: manager?.isOnDemandEnabled ?? false
             ))
         }
     }

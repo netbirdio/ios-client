@@ -165,6 +165,7 @@
 		AA0011012F22001100000001 /* MDMBridgeIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0011002F22001100000001 /* MDMBridgeIntegrationTests.swift */; };
 		AA0014012F22001400000001 /* LoginBrowserObservationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0014002F22001400000001 /* LoginBrowserObservationTests.swift */; };
 		AA0015012F22001500000001 /* LoginAttemptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0015002F22001500000001 /* LoginAttemptTests.swift */; };
+		AA0018012F22001800000001 /* WidgetTapActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0018002F22001800000001 /* WidgetTapActionTests.swift */; };
 		AA0012012F22001200000001 /* RemoteJobsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0012002F22001200000001 /* RemoteJobsPolicyTests.swift */; };
 		AA0010012F22001000000001 /* MDMRestrictionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0010002F22001000000001 /* MDMRestrictionsTests.swift */; };
 		962925F1DAA24D40B98D395B /* iOSPeersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42873052F9544A89B1408339 /* iOSPeersView.swift */; };
@@ -324,6 +325,7 @@
 		AA0011002F22001100000001 /* MDMBridgeIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDMBridgeIntegrationTests.swift; sourceTree = "<group>"; };
 		AA0014002F22001400000001 /* LoginBrowserObservationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginBrowserObservationTests.swift; sourceTree = "<group>"; };
 		AA0015002F22001500000001 /* LoginAttemptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginAttemptTests.swift; sourceTree = "<group>"; };
+		AA0018002F22001800000001 /* WidgetTapActionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetTapActionTests.swift; sourceTree = "<group>"; };
 		AA0012002F22001200000001 /* RemoteJobsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteJobsPolicyTests.swift; sourceTree = "<group>"; };
 		AA0010002F22001000000001 /* MDMRestrictionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDMRestrictionsTests.swift; sourceTree = "<group>"; };
 		42873052F9544A89B1408339 /* iOSPeersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSPeersView.swift; sourceTree = "<group>"; };
@@ -455,12 +457,19 @@
 			);
 			target = 55D865822F70982000A2EFF8 /* NetBirdWidgetExtensionExtension */;
 		};
+		AA0018032F22001800000001 /* Exceptions for "NetBirdWidgetExtension" folder in "NetBirdTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				WidgetTapAction.swift,
+			);
+			target = C4BEBDBD1DC2C4D7764C202C /* NetBirdTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		441C5AEF2EDF0DAE0055EEFC /* NetBird TV */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = "NetBird TV"; sourceTree = "<group>"; };
 		441C5AFF2EDF0DD20055EEFC /* NetBirdTVNetworkExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (441C5B072EDF0DD20055EEFC /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = NetBirdTVNetworkExtension; sourceTree = "<group>"; };
-		55D865882F70982000A2EFF8 /* NetBirdWidgetExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (55D865992F70982100A2EFF8 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = NetBirdWidgetExtension; sourceTree = "<group>"; };
+		55D865882F70982000A2EFF8 /* NetBirdWidgetExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (55D865992F70982100A2EFF8 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, AA0018032F22001800000001 /* Exceptions for "NetBirdWidgetExtension" folder in "NetBirdTests" target */, ); explicitFileTypes = {}; explicitFolders = (); path = NetBirdWidgetExtension; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -777,6 +786,7 @@
 				AA0011002F22001100000001 /* MDMBridgeIntegrationTests.swift */,
 				AA0014002F22001400000001 /* LoginBrowserObservationTests.swift */,
 				AA0015002F22001500000001 /* LoginAttemptTests.swift */,
+				AA0018002F22001800000001 /* WidgetTapActionTests.swift */,
 				AA0012002F22001200000001 /* RemoteJobsPolicyTests.swift */,
 				AA0010002F22001000000001 /* MDMRestrictionsTests.swift */,
 				8AA7193B3AE82DF185EDEB1B /* AppLoggerTests.swift */,
@@ -1327,6 +1337,7 @@
 				AA0011012F22001100000001 /* MDMBridgeIntegrationTests.swift in Sources */,
 				AA0014012F22001400000001 /* LoginBrowserObservationTests.swift in Sources */,
 				AA0015012F22001500000001 /* LoginAttemptTests.swift in Sources */,
+				AA0018012F22001800000001 /* WidgetTapActionTests.swift in Sources */,
 				AA0012012F22001200000001 /* RemoteJobsPolicyTests.swift in Sources */,
 				AA0010012F22001000000001 /* MDMRestrictionsTests.swift in Sources */,
 				9CC0E000AE3F165CA72FD465 /* AppLoggerTests.swift in Sources */,
