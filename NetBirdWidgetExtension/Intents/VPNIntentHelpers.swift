@@ -20,7 +20,7 @@ enum VPNIntentHelpers {
     }
 
     static var isLoginRequired: Bool {
-        defaults?.bool(forKey: WidgetConstants.keyLoginRequired) ?? false
+        defaults?.bool(forKey: WidgetConstants.keyWidgetLoginRequired) ?? false
     }
 
     /// Enables the NetBird configuration if the system disabled it, which happens
