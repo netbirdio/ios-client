@@ -21,7 +21,7 @@ struct ConnectVPNIntent: AppIntent {
 
         let status = manager.connection.status
         guard status == .disconnected || status == .invalid else {
-            return .result(dialog: "NetBird VPN is already \(WidgetVPNStatus(neStatus: status).displayText.lowercased()).")
+            return .result(dialog: WidgetVPNStatus(neStatus: status).alreadyDialog)
         }
 
         VPNIntentHelpers.defaults?.set(WidgetVPNStatus.connecting.rawValue, forKey: WidgetConstants.keyVPNStatus)

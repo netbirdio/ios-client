@@ -86,3 +86,26 @@ enum VPNIntentHelpers {
         return final
     }
 }
+
+@available(iOS 16.0, *)
+extension WidgetVPNStatus {
+
+    func statusDialog(ip: String) -> IntentDialog {
+        switch self {
+        case .connected where !ip.isEmpty: return "NetBird VPN is connected. Your IP is \(ip)."
+        case .connected: return "NetBird VPN is connected."
+        case .connecting: return "NetBird VPN is connecting."
+        case .disconnecting: return "NetBird VPN is disconnecting."
+        case .disconnected: return "NetBird VPN is disconnected."
+        }
+    }
+
+    var alreadyDialog: IntentDialog {
+        switch self {
+        case .connected: return "NetBird VPN is already connected."
+        case .connecting: return "NetBird VPN is already connecting."
+        case .disconnecting: return "NetBird VPN is already disconnecting."
+        case .disconnected: return "NetBird VPN is already disconnected."
+        }
+    }
+}

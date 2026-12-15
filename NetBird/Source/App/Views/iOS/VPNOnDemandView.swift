@@ -223,17 +223,17 @@ struct VPNOnDemandView: View {
 
         switch viewModel.onDemandWiFiPolicy {
         case .always:
-            parts.append(String(localized: "NetBird will connect whenever this iPhone joins any Wi-Fi network"))
+            parts.append(String(localized: "NetBird will connect whenever this iPhone joins any Wi-Fi network."))
         case .onlyOn:
             if viewModel.onDemandWiFiNetworks.isEmpty {
-                parts.append(String(localized: "NetBird will not connect on Wi-Fi until you add networks to the list"))
+                parts.append(String(localized: "NetBird will not connect on Wi-Fi until you add networks to the list."))
             } else {
-                parts.append(String(localized: "NetBird will connect when this iPhone joins any of the Wi-Fi networks specified below"))
+                parts.append(String(localized: "NetBird will connect when this iPhone joins any of the Wi-Fi networks specified below."))
             }
         case .exceptOn:
-            parts.append(String(localized: "NetBird will connect on Wi-Fi, except on the networks listed below"))
+            parts.append(String(localized: "NetBird will connect on Wi-Fi, except on the networks listed below."))
         case .never:
-            parts.append(String(localized: "NetBird will disconnect when this iPhone uses Wi-Fi"))
+            parts.append(String(localized: "NetBird will disconnect when this iPhone uses Wi-Fi."))
         case .doNothing:
             break
         }
@@ -241,15 +241,15 @@ struct VPNOnDemandView: View {
         switch viewModel.onDemandCellularPolicy {
         case .always:
             if parts.isEmpty {
-                parts.append(String(localized: "NetBird will connect whenever this iPhone uses cellular data"))
+                parts.append(String(localized: "NetBird will connect whenever this iPhone uses cellular data."))
             } else {
-                parts.append(String(localized: "It will also connect whenever this iPhone uses cellular data"))
+                parts.append(String(localized: "It will also connect whenever this iPhone uses cellular data."))
             }
         case .never:
             if parts.isEmpty {
-                parts.append(String(localized: "NetBird will disconnect when this iPhone uses cellular data"))
+                parts.append(String(localized: "NetBird will disconnect when this iPhone uses cellular data."))
             } else {
-                parts.append(String(localized: "It will disconnect when using cellular data"))
+                parts.append(String(localized: "It will disconnect when using cellular data."))
             }
         case .doNothing:
             break
@@ -258,7 +258,7 @@ struct VPNOnDemandView: View {
         if parts.isEmpty {
             return String(localized: "NetBird won't automatically connect or disconnect.")
         }
-        return parts.joined(separator: ". ") + "."
+        return parts.joined(separator: " ")
     }
 
     private func fetchCurrentSSID() {

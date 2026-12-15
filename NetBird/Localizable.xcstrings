@@ -272,10 +272,10 @@
     "It looks like there are no resources that you can connect to..." : {
 
     },
-    "It will also connect whenever this iPhone uses cellular data" : {
+    "It will also connect whenever this iPhone uses cellular data." : {
 
     },
-    "It will disconnect when using cellular data" : {
+    "It will disconnect when using cellular data." : {
 
     },
     "Join Beta Program" : {
@@ -329,25 +329,25 @@
     "NetBird configuration was updated by your IT policy." : {
 
     },
-    "NetBird will connect on Wi-Fi, except on the networks listed below" : {
+    "NetBird will connect on Wi-Fi, except on the networks listed below." : {
 
     },
-    "NetBird will connect when this iPhone joins any of the Wi-Fi networks specified below" : {
+    "NetBird will connect when this iPhone joins any of the Wi-Fi networks specified below." : {
 
     },
-    "NetBird will connect whenever this iPhone joins any Wi-Fi network" : {
+    "NetBird will connect whenever this iPhone joins any Wi-Fi network." : {
 
     },
-    "NetBird will connect whenever this iPhone uses cellular data" : {
+    "NetBird will connect whenever this iPhone uses cellular data." : {
 
     },
-    "NetBird will disconnect when this iPhone uses Wi-Fi" : {
+    "NetBird will disconnect when this iPhone uses Wi-Fi." : {
 
     },
-    "NetBird will disconnect when this iPhone uses cellular data" : {
+    "NetBird will disconnect when this iPhone uses cellular data." : {
 
     },
-    "NetBird will not connect on Wi-Fi until you add networks to the list" : {
+    "NetBird will not connect on Wi-Fi until you add networks to the list." : {
 
     },
     "NetBird won't automatically connect or disconnect." : {

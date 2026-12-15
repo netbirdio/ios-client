@@ -64,20 +64,31 @@
     "NetBird VPN failed to disconnect." : {
 
     },
-    "NetBird VPN is %@.%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "NetBird VPN is %1$@.%2$@"
-          }
-        }
-      }
+    "NetBird VPN is already connected." : {
+
     },
-    "NetBird VPN is already %@." : {
+    "NetBird VPN is already connecting." : {
 
     },
     "NetBird VPN is already disconnected." : {
+
+    },
+    "NetBird VPN is already disconnecting." : {
+
+    },
+    "NetBird VPN is connected." : {
+
+    },
+    "NetBird VPN is connected. Your IP is %@." : {
+
+    },
+    "NetBird VPN is connecting." : {
+
+    },
+    "NetBird VPN is disconnected." : {
+
+    },
+    "NetBird VPN is disconnecting." : {
 
     },
     "NetBird VPN is not configured." : {
