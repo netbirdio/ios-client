@@ -705,7 +705,7 @@ struct TVRosenpassChangedAlert: View {
                     .font(.system(size: 40, weight: .bold))
                     .foregroundColor(TVColors.textAlert)
 
-                Text("Rosenpass settings have changed. Reconnect to apply the new security settings.")
+                Text("Post-quantum settings have changed. Reconnect to apply the new security settings.")
                     .font(.system(size: 24))
                     .foregroundColor(TVColors.textAlert)
                     .multilineTextAlignment(.center)

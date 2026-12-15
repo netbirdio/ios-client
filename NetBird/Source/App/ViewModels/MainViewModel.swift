@@ -151,6 +151,7 @@ class ViewModel: ObservableObject {
     @Published var onDemandWiFiNetworks: [String] = []
     @Published var knownSSIDs: [String] = []
     @Published var showRosenpassChangedAlert = false
+    @Published var showMLKEMChangedAlert = false
     /// MDM enforcement snapshot rendered by the Go layer. `.empty` means no
     /// policy is in force, which is also the state on any read failure - a
     /// broken policy must not lock the user out of their own settings.
@@ -1177,7 +1178,9 @@ class ViewModel: ObservableObject {
         if !enabled && !mlkemStrictManaged {
             configProvider.mlkemStrict = false
         }
-        if !commitSettings() {
+        if commitSettings() {
+            alertReconnectForMLKEM()
+        } else {
             print("Failed to update ML-KEM settings")
             restoreEncryption(before)
         }
@@ -1192,11 +1195,23 @@ class ViewModel: ObservableObject {
         }
         let before = encryptionSnapshot()
         configProvider.mlkemStrict = strict
-        if !commitSettings() {
+        if commitSettings() {
+            alertReconnectForMLKEM()
+        } else {
             print("Failed to update ML-KEM strict settings")
             restoreEncryption(before)
         }
         loadMLKEMSettings()
+    }
+
+    /// The tunnel reads the ML-KEM settings only when it starts.
+    private func alertReconnectForMLKEM() {
+        guard extensionState == .connected else { return }
+        #if os(tvOS)
+        showRosenpassChangedAlert = true
+        #else
+        showMLKEMChangedAlert = true
+        #endif
     }
 
     private var mlkemManaged: Bool {

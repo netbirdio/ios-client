@@ -139,6 +139,14 @@ struct AdvancedView: View {
                     }
                 }
             }
+            // A second .alert on the view that holds the Force Relay one would hide it.
+            .alert(isPresented: $viewModel.showMLKEMChangedAlert) {
+                Alert(
+                    title: Text("ML-KEM"),
+                    message: Text("To apply the setting, you will need to reconnect."),
+                    dismissButton: .default(Text("OK"))
+                )
+            }
 
             Section {
                 Toggle("Enable Rosenpass", isOn: rosenpassExcluded ? .constant(false) : $viewModel.rosenpassEnabled)
