@@ -261,26 +261,8 @@ struct ProfilesListView: View {
     }
 
     private func switchToProfile(_ profile: Profile) {
-        // Re-read first: a policy that arrived while the confirmation alert was
-        // open would otherwise disconnect the user here and only then have the
-        // switch rejected by the Go manager.
-        viewModel.refreshMDMRestrictions()
-        guard !profilesManaged else {
-            errorMessage = "Profile management is disabled by your organization."
-            showErrorAlert = true
-            return
-        }
-
-        viewModel.performClose()
-
         do {
-            try ProfileManager.shared.switchProfile(id: profile.id)
-            viewModel.switchConnectionInfo(toID: profile.id)
-            viewModel.reloadConfiguration()
-            viewModel.activeProfileName = ProfileManager.shared.getActiveProfileName()
-            if let url = ProfileManager.shared.managementURL(forID: profile.id) {
-                Preferences.saveManagementURL(url)
-            }
+            try viewModel.switchProfile(toID: profile.id)
             loadProfiles()
         } catch {
             errorMessage = error.localizedDescription
