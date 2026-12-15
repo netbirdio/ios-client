@@ -154,6 +154,36 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             | xcpretty --color
 
+      - name: Sync string catalogs (temporary)
+        working-directory: ios-client
+        run: |
+          set -x
+          xcrun xcstringstool sync --help || true
+          OUT="$RUNNER_TEMP/loc"
+          sync_catalog() {
+            target="$1"; catalog="$2"
+            mkdir -p "$OUT/stringsdata/$target" "$OUT/catalogs/$(dirname "$catalog")"
+            args=()
+            while IFS= read -r -d '' f; do
+              args+=(--stringsdata "$f")
+              cp "$f" "$OUT/stringsdata/$target/"
+            done < <(find "$HOME/Library/Developer/Xcode/DerivedData" "$RUNNER_TEMP" -path "*/${target}.build/Objects-normal/*" -name '*.stringsdata' -print0 2>/dev/null)
+            echo "$target: ${#args[@]} args"
+            if [ "${#args[@]}" -gt 0 ]; then
+              xcrun xcstringstool sync "$catalog" "${args[@]}" || echo "sync failed: $target"
+            fi
+            cp "$catalog" "$OUT/catalogs/$catalog"
+          }
+          sync_catalog "NetBird" "NetBird/Localizable.xcstrings"
+          sync_catalog "NetbirdNetworkExtension" "NetbirdNetworkExtension/Localizable.xcstrings"
+          sync_catalog "NetBirdWidgetExtensionExtension" "NetBirdWidgetExtension/Localizable.xcstrings"
+
+      - name: Upload string catalogs (temporary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: string-catalogs-ios
+          path: ${{ runner.temp }}/loc
+
   build_tvos:
     name: Build tvOS App
     runs-on: macos-15
@@ -285,3 +315,31 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             | xcpretty --color
+
+      - name: Sync string catalogs (temporary)
+        working-directory: ios-client
+        run: |
+          set -x
+          xcrun xcstringstool sync --help || true
+          OUT="$RUNNER_TEMP/loc"
+          sync_catalog() {
+            target="$1"; catalog="$2"
+            mkdir -p "$OUT/stringsdata/$target" "$OUT/catalogs/$(dirname "$catalog")"
+            args=()
+            while IFS= read -r -d '' f; do
+              args+=(--stringsdata "$f")
+              cp "$f" "$OUT/stringsdata/$target/"
+            done < <(find "$HOME/Library/Developer/Xcode/DerivedData" "$RUNNER_TEMP" -path "*/${target}.build/Objects-normal/*" -name '*.stringsdata' -print0 2>/dev/null)
+            echo "$target: ${#args[@]} args"
+            if [ "${#args[@]}" -gt 0 ]; then
+              xcrun xcstringstool sync "$catalog" "${args[@]}" || echo "sync failed: $target"
+            fi
+            cp "$catalog" "$OUT/catalogs/$catalog"
+          }
+          sync_catalog "NetBird TV" "NetBird TV/Localizable.xcstrings"
+
+      - name: Upload string catalogs (temporary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: string-catalogs-tvos
+          path: ${{ runner.temp }}/loc
