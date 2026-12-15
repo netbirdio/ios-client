@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C0DE1A072F9B000100000001 /* TVLanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1A062F9B000100000001 /* TVLanguagePickerView.swift */; };
+		C0DE1A052F9B000100000001 /* LanguagePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1A042F9B000100000001 /* LanguagePickerView.swift */; };
+		C0DE1A032F9B000100000001 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1A012F9B000100000001 /* AppLanguage.swift */; };
+		C0DE1A022F9B000100000001 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1A012F9B000100000001 /* AppLanguage.swift */; };
 		E2A000012F90000100000001 /* NetworkReconnectionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000002F90000100000001 /* NetworkReconnectionState.swift */; };
 		E2A000022F90000100000001 /* NetworkReconnectionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000002F90000100000001 /* NetworkReconnectionState.swift */; };
 		E2A000062F90000100000001 /* NetworkSettingsLogLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A000052F90000100000001 /* NetworkSettingsLogLine.swift */; };
@@ -317,6 +321,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		C0DE1A062F9B000100000001 /* TVLanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVLanguagePickerView.swift; sourceTree = "<group>"; };
+		C0DE1A042F9B000100000001 /* LanguagePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerView.swift; sourceTree = "<group>"; };
+		C0DE1A012F9B000100000001 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		E2A000032F90000100000001 /* NetworkReconnectionStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkReconnectionStateTests.swift; sourceTree = "<group>"; };
 		E2A000002F90000100000001 /* NetworkReconnectionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkReconnectionState.swift; sourceTree = "<group>"; };
 		E2A000052F90000100000001 /* NetworkSettingsLogLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSettingsLogLine.swift; sourceTree = "<group>"; };
@@ -567,6 +574,7 @@
 				E1E0F0002F90000100000001 /* TVExitNodeSelector.swift */,
 				443782C22EDF288A00F9FA94 /* TVPeersView.swift */,
 				443782C32EDF288A00F9FA94 /* TVSettingsView.swift */,
+				C0DE1A062F9B000100000001 /* TVLanguagePickerView.swift */,
 				AA1B2C012F4E5A0100D1E2F3 /* TVGradientBackground.swift */,
 				BB3D4E012F4E5A0200D1E2F3 /* TVPreSharedKeyButton.swift */,
 				CC5F6A012F4E5A0300D1E2F3 /* TVQRCodeSheet.swift */,
@@ -726,6 +734,7 @@
 			children = (
 				F1258DE12ED4EE4900C0D205 /* ServerViewModel.swift */,
 				50E608122A7958B100BAF09B /* MainViewModel.swift */,
+				C0DE1A012F9B000100000001 /* AppLanguage.swift */,
 				50D402962BD9B89300D4AC5B /* PeerViewModel.swift */,
 				509CCD692BE908C000B7C2D8 /* RoutesViewModel.swift */,
 				AA0002042F22000200000001 /* AddProfileViewModel.swift */,
@@ -816,6 +825,7 @@
 				AA0002022F22000200000001 /* ProfilesListView.swift */,
 				AA0002032F22000200000001 /* AddProfileSheet.swift */,
 				9CD257EF78F038560FF3112D /* VPNOnDemandView.swift */,
+				C0DE1A042F9B000100000001 /* LanguagePickerView.swift */,
 				5BFDF94163AF4C32A44DB3CD /* FirstLaunchView.swift */,
 				BB001A002F99000000000001 /* TroubleshootView.swift */,
 			);
@@ -1153,6 +1163,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0DE1A072F9B000100000001 /* TVLanguagePickerView.swift in Sources */,
+				C0DE1A032F9B000100000001 /* AppLanguage.swift in Sources */,
 				445B5F752EECAF01008932B8 /* GlobalConstants.swift in Sources */,
 				A1C3D5E92F000003001A2B3C /* WiFiOnDemandPolicy.swift in Sources */,
 				A1C3D5ED2F000007001A2B3C /* CellularOnDemandPolicy.swift in Sources */,
@@ -1260,6 +1272,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0DE1A052F9B000100000001 /* LanguagePickerView.swift in Sources */,
+				C0DE1A022F9B000100000001 /* AppLanguage.swift in Sources */,
 				50CD84362AD82F9400CF830B /* ServerView.swift in Sources */,
 				50C5D30F2BDD96CF003159BE /* RoutesSelectionDetails.swift in Sources */,
 				50A8911D2A792A15007C48FC /* MainView.swift in Sources */,

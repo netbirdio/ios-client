@@ -89,6 +89,9 @@
     "Click on the connect button to continue." : {
 
     },
+    "Close and reopen NetBird to use the new language." : {
+
+    },
     "Configuration not available" : {
 
     },
@@ -172,6 +175,9 @@
     },
     "Disconnects the VPN" : {
       "comment" : "VoiceOver hint for VPN toggle when connected"
+    },
+    "Display Language" : {
+
     },
     "Do Nothing" : {
 
@@ -498,6 +504,9 @@
 
     },
     "Switch Profile" : {
+
+    },
+    "System default" : {
 
     },
     "Tap + to add a new profile" : {

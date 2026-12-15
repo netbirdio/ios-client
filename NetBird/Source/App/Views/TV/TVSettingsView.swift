@@ -18,6 +18,8 @@ import NetBirdSDK
 struct TVSettingsView: View {
     @EnvironmentObject var viewModel: ViewModel
     @State private var showPreSharedKeyAlert = false
+    @State private var showLanguagePicker = false
+    @ObservedObject private var languageStore = AppLanguageStore.shared
 
     // tvOS rows use their own `isDisabled` flag rather than SwiftUI's
     // .disabled(), which breaks focus navigation here (see TVSettingsToggleRow).
@@ -64,6 +66,15 @@ struct TVSettingsView: View {
                 // Settings options
                 ScrollView {
                     VStack(spacing: 20) {
+                        TVSettingsSection(title: String(localized: "General")) {
+                            TVSettingsRow(
+                                icon: "globe",
+                                title: String(localized: "Display Language"),
+                                subtitle: languageStore.selectionName,
+                                action: { showLanguagePicker = true }
+                            )
+                        }
+
                         TVSettingsSection(title: String(localized: "Connection")) {
                             TVSettingsToggleRow(
                                 icon: "bolt.horizontal.circle.fill",
@@ -236,6 +247,9 @@ struct TVSettingsView: View {
                 title: String(localized: "Documentation"),
                 subtitle: String(localized: "Scan this QR code to visit our docs")
             )
+        }
+        .fullScreenCover(isPresented: $showLanguagePicker) {
+            TVLanguagePickerView()
         }
         .fullScreenCover(isPresented: $showPreSharedKeyAlert) {
             TVPreSharedKeyAlert(
