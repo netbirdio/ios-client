@@ -235,6 +235,9 @@ struct iOSMainView: View {
                     selectedTab = 0
                 }
             }
+            .onChange(of: viewModel.showPeersRequested) { requested in
+                if requested { selectedTab = 1; viewModel.showPeersRequested = false }
+            }
             .onChange(of: viewModel.showSettingsRejectedAlert) { show in
                 if show { activeAlert = .settingsRejected; viewModel.showSettingsRejectedAlert = false }
             }

@@ -204,6 +204,10 @@ class ViewModel: ObservableObject {
     
     @Published var peerViewModel: PeerViewModel
     @Published var routeViewModel: RoutesViewModel
+    #if os(iOS)
+    /// Set by the "Show Peers" quick action; the main view opens the tab.
+    @Published var showPeersRequested = false
+    #endif
     
     /// Initializes VPN state, profile caches, network monitoring, and status observers.
     init() {
@@ -294,7 +298,40 @@ class ViewModel: ObservableObject {
         networkExtensionAdapter.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
+
+        #if os(iOS)
+        // The Home Screen quick actions follow the connection, the exit nodes,
+        // the profile and the policy. Debounced: a connect moves through
+        // several of these within a second.
+        Publishers.CombineLatest4($vpnDisplayState, routeViewModel.$routeInfo, $activeProfileName, $mdmRestrictions)
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.updateQuickActions() }
+            .store(in: &cancellables)
+        #endif
     }
+
+    #if os(iOS)
+    /// Rebuilds the Home Screen quick actions from the current state.
+    func updateQuickActions() {
+        let defaults = UserDefaults.standard
+        let selected = routeViewModel.selectedExitNode?.name
+        if let selected {
+            defaults.set(selected, forKey: QuickAction.keyLastExitNode)
+        }
+        let state = QuickAction.State(
+            vpnState: vpnDisplayState,
+            exitNodes: routeViewModel.exitNodes.map(\.name),
+            selectedExitNode: selected,
+            lastExitNode: defaults.string(forKey: QuickAction.keyLastExitNode),
+            profiles: ProfileManager.shared.listProfiles(),
+            lastOtherProfileID: defaults.string(forKey: QuickAction.keyLastOtherProfile),
+            networksManaged: mdmRestrictions.features.disableNetworks,
+            profilesManaged: mdmRestrictions.features.disableProfiles
+        )
+        let showNames = QuickAction.showNames
+        UIApplication.shared.shortcutItems = QuickAction.actions(for: state).map { $0.shortcutItem(showNames: showNames) }
+    }
+    #endif
 
     /// Stops long-lived monitors and removes the VPN status observer.
     deinit {
@@ -1167,7 +1204,10 @@ class ViewModel: ObservableObject {
 
         performClose()
 
+        let previousID = ProfileManager.shared.getActiveProfileID()
         try ProfileManager.shared.switchProfile(id: id)
+        // Offered by the "Switch Profile" quick action, to switch back.
+        UserDefaults.standard.set(previousID, forKey: QuickAction.keyLastOtherProfile)
         switchConnectionInfo(toID: id)
         reloadConfiguration()
         activeProfileName = ProfileManager.shared.getActiveProfileName()
