@@ -95,11 +95,11 @@ struct RouteCard: View {
     private var routeDisplayText: String {
         if let domains = route.domains, !domains.isEmpty {
             if domains.count > 2 {
-                return "\(domains.count) Domains"
+                return String(localized: "\(domains.count) Domains")
             }
             return domains.map { $0.domain }.joined(separator: ", ")
         }
-        return route.network ?? "Unknown"
+        return route.network ?? String(localized: "Unknown")
     }
 
     private func toggleRouteSelection() {
@@ -150,7 +150,7 @@ struct RouteTooltipView: View {
                     detailRow(label: domain.domain, value: domain.resolvedIPs.joined(separator: ", "))
                 }
             } else {
-                detailRow(label: "Network", value: route.network ?? "")
+                detailRow(label: String(localized: "Network"), value: route.network ?? "")
             }
         }
         .font(.footnote)

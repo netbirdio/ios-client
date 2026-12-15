@@ -33,9 +33,9 @@ struct PeerDetailSheet: View {
                     if let ipv6 = peer.ipv6, !ipv6.isEmpty {
                         detailRow("IPv6", ipv6)
                     }
-                    detailRow("Status", peer.connStatus)
+                    detailRow("Status", peer.localizedConnStatus)
                     detailRow("Last status update", relativeDateText)
-                    detailRow("Connection type", peer.relayed ? "Relayed" : "P2P")
+                    detailRow("Connection type", peer.relayed ? String(localized: "Relayed") : "P2P")
                     detailRow("Direct", peer.direct.description)
                     detailRow("Latency", peer.latency)
                     detailRow("Quantum resistance", peer.rosenpassEnabled.description)
@@ -73,7 +73,7 @@ struct PeerDetailSheet: View {
     }
 
     @ViewBuilder
-    private func detailRow(_ label: String, _ value: String) -> some View {
+    private func detailRow(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack {
             Text(label)
                 .foregroundColor(Color("TextPrimary"))
@@ -87,7 +87,7 @@ struct PeerDetailSheet: View {
 
     private func updateRelativeDate() {
         if peer.connStatusUpdate == "0001-01-01 00:00:00" {
-            relativeDateText = "never"
+            relativeDateText = String(localized: "never")
             return
         }
         if let date = dateFormatter.date(from: peer.connStatusUpdate) {

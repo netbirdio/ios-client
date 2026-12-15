@@ -173,7 +173,7 @@ struct TVConnectionView: View {
                         .frame(width: 10, height: 10)
                         .shadow(color: statusColor.opacity(0.4), radius: 4)
 
-                    Text(viewModel.extensionStateText)
+                    Text(viewModel.localizedExtensionStateText)
                         .font(.system(size: 32, weight: .semibold))
                         .foregroundColor(statusColor)
                 }
@@ -217,7 +217,7 @@ struct TVConnectionView: View {
                 HStack(spacing: 50) {
                     TVCompactStatCard(
                         icon: "person.3.fill",
-                        title: "Peers",
+                        title: String(localized: "Peers"),
                         value: connectedPeersCount,
                         total: totalPeersCount
                     )
@@ -228,7 +228,7 @@ struct TVConnectionView: View {
 
                     TVCompactStatCard(
                         icon: "globe",
-                        title: "Resources",
+                        title: String(localized: "Resources"),
                         value: activeNetworksCount,
                         total: totalNetworksCount
                     )
@@ -239,8 +239,8 @@ struct TVConnectionView: View {
 
                     TVCompactStatCard(
                         icon: "clock.fill",
-                        title: "Status",
-                        value: viewModel.extensionStateText,
+                        title: String(localized: "Status"),
+                        value: viewModel.localizedExtensionStateText,
                         total: nil
                     )
                 }
@@ -549,7 +549,7 @@ struct TVAddressDetailsView: View {
 
             Spacer(minLength: 20)
 
-            Text(value.isEmpty ? "Not assigned" : value)
+            Text(value.isEmpty ? String(localized: "Not assigned") : value)
                 .font(.system(size: 30, weight: .medium, design: .monospaced))
                 .foregroundColor(value.isEmpty ? TVColors.textSecondary : TVColors.textPrimary)
                 .lineLimit(1)

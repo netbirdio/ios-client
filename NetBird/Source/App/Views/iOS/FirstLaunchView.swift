@@ -56,12 +56,13 @@ struct FirstLaunchView: View {
 
     private var serverPickerText: some View {
         let attributed: AttributedString = {
-            let fullText = "By default you will connect to NetBird's cloud servers. Visit the Change server menu to use another server."
+            let linkText = String(localized: "Change server")
+            let fullText = String(localized: "By default you will connect to NetBird's cloud servers. Visit the \(linkText) menu to use another server.")
             var result = AttributedString(fullText)
             result.font = .system(size: 17)
             result.foregroundColor = Color("TextPrimary")
 
-            if let range = result.range(of: "Change server") {
+            if let range = result.range(of: linkText) {
                 result[range].foregroundColor = .orange
                 result[range].font = .system(size: 17, weight: .semibold)
                 result[range].link = URL(string: "netbird://changeserver")

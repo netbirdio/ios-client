@@ -15,10 +15,10 @@ enum WidgetVPNStatus: String {
 
     var displayText: String {
         switch self {
-        case .connected: return "Connected"
-        case .connecting: return "Connecting..."
-        case .disconnecting: return "Disconnecting..."
-        case .disconnected: return "Disconnected"
+        case .connected: return String(localized: "Connected")
+        case .connecting: return String(localized: "Connecting...")
+        case .disconnecting: return String(localized: "Disconnecting...")
+        case .disconnected: return String(localized: "Disconnected")
         }
     }
 

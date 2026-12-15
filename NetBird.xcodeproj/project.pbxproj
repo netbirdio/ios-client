@@ -126,6 +126,8 @@
 		50A8911D2A792A15007C48FC /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50A8911C2A792A15007C48FC /* MainView.swift */; };
 		AA000F022F22000F00000001 /* MDMManagedNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000F002F22000F00000001 /* MDMManagedNotice.swift */; };
 		50A8911F2A792A16007C48FC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 50A8911E2A792A16007C48FC /* Assets.xcassets */; };
+		C0DE10022F7A000100000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DE10012F7A000100000001 /* Localizable.xcstrings */; };
+		C0DE10042F7A000100000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0DE10032F7A000100000001 /* Localizable.xcstrings */; };
 		50BB17412C30239400518BCA /* RouteCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BB17402C30239400518BCA /* RouteCard.swift */; };
 		50C5D30F2BDD96CF003159BE /* RoutesSelectionDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C5D30E2BDD96CF003159BE /* RoutesSelectionDetails.swift */; };
 		50C5D3102BDD96CF003159BE /* RoutesSelectionDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C5D30E2BDD96CF003159BE /* RoutesSelectionDetails.swift */; };
@@ -382,6 +384,8 @@
 		50A8911C2A792A15007C48FC /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
 		AA000F002F22000F00000001 /* MDMManagedNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDMManagedNotice.swift; sourceTree = "<group>"; };
 		50A8911E2A792A16007C48FC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C0DE10012F7A000100000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		C0DE10032F7A000100000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		50BB17402C30239400518BCA /* RouteCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteCard.swift; sourceTree = "<group>"; };
 		50C5D30E2BDD96CF003159BE /* RoutesSelectionDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutesSelectionDetails.swift; sourceTree = "<group>"; };
 		50C727EB2A824812006E898D /* NetBirdAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetBirdAdapter.swift; sourceTree = "<group>"; };
@@ -610,6 +614,7 @@
 				E2A000052F90000100000001 /* NetworkSettingsLogLine.swift */,
 				50245A582A80431C0034792B /* Info.plist */,
 				50245A592A80431C0034792B /* NetbirdNetworkExtension.entitlements */,
+				C0DE10032F7A000100000001 /* Localizable.xcstrings */,
 				50CD814E2AD0355000CF830B /* PacketTunnelProviderSettingsManager.swift */,
 			);
 			path = NetbirdNetworkExtension;
@@ -668,6 +673,7 @@
 				50245A1B2A7BCF120034792B /* NetBird.entitlements */,
 				50E608082A79542D00BAF09B /* Source */,
 				50A8911E2A792A16007C48FC /* Assets.xcassets */,
+				C0DE10012F7A000100000001 /* Localizable.xcstrings */,
 			);
 			path = NetBird;
 			sourceTree = "<group>";
@@ -1043,6 +1049,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0DE10042F7A000100000001 /* Localizable.xcstrings in Resources */,
 				501B0DCE2AE04DDE004BE7A7 /* button-disconnecting.json in Resources */,
 				501B0DD22AE04DDE004BE7A7 /* logo_NetBird.json in Resources */,
 				5573F6F12F9F523D00E63A73 /* GoogleService-Info.plist in Resources */,
@@ -1062,6 +1069,7 @@
 				506332002AF9197700BC8F0E /* button-full2-dark.json in Resources */,
 				501B0DD52AE04DDE004BE7A7 /* button-start-connecting.json in Resources */,
 				50A8911F2A792A16007C48FC /* Assets.xcassets in Resources */,
+				C0DE10022F7A000100000001 /* Localizable.xcstrings in Resources */,
 				501B0DD32AE04DDE004BE7A7 /* loading.json in Resources */,
 				501B0DD92AE04DDE004BE7A7 /* button-full.json in Resources */,
 				501B0DCD2AE04DDE004BE7A7 /* button-disconnecting.json in Resources */,

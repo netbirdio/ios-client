@@ -985,8 +985,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         userDefaults?.synchronize()
 
         let content = UNMutableNotificationContent()
-        content.title = "MDM policy applied"
-        content.body = "NetBird configuration was updated by your IT policy."
+        content.title = NSLocalizedString("notification_mdm_policy_applied_title", value: "MDM policy applied", comment: "")
+        content.body = NSLocalizedString("notification_mdm_policy_applied_body", value: "NetBird configuration was updated by your IT policy.", comment: "")
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: GlobalConstants.notificationMDMPolicyApplied,

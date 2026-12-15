@@ -20,7 +20,7 @@ struct iOSNetworksView: View {
 
             VStack(spacing: 0) {
                 HStack {
-                    Text(enabledCount + " of " + totalCount)
+                    Text("\(enabledCount) of \(totalCount)")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(Color("TextPrimary"))
                     Text("Resources connected")

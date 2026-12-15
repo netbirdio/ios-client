@@ -263,9 +263,9 @@ struct TVServerView: View {
                     Spacer()
 
                     VStack(alignment: .leading, spacing: 20) {
-                        InfoRow(icon: "checkmark.shield.fill", text: "Self-hosted servers supported")
-                        InfoRow(icon: "lock.fill", text: "Secure WireGuard connection")
-                        InfoRow(icon: "person.2.fill", text: "SSO authentication preferred")
+                        InfoRow(icon: "checkmark.shield.fill", text: String(localized: "Self-hosted servers supported"))
+                        InfoRow(icon: "lock.fill", text: String(localized: "Secure WireGuard connection"))
+                        InfoRow(icon: "person.2.fill", text: String(localized: "SSO authentication preferred"))
                     }
 
                     Spacer()

@@ -3,6 +3,8 @@
 //  NetBird
 //
 
+import Foundation
+
 enum WiFiOnDemandPolicy: String, CaseIterable {
     case always
     case onlyOn
@@ -12,11 +14,11 @@ enum WiFiOnDemandPolicy: String, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .always: return "Always"
-        case .onlyOn: return "Only On"
-        case .exceptOn: return "Except On"
-        case .never: return "Never"
-        case .doNothing: return "Do Nothing"
+        case .always: return String(localized: "Always")
+        case .onlyOn: return String(localized: "Only On")
+        case .exceptOn: return String(localized: "Except On")
+        case .never: return String(localized: "Never")
+        case .doNothing: return String(localized: "Do Nothing")
         }
     }
 }
