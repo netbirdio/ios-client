@@ -51,7 +51,7 @@ struct RouteCard: View {
                     }
             )
 
-            Toggle("", isOn: Binding(
+            Toggle(route.name, isOn: Binding(
                 get: { route.selected },
                 set: { newValue in
                     routeViewModel.toggleSelected(for: route.id)

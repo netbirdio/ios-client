@@ -72,7 +72,8 @@ struct TVServerView: View {
                             .font(.system(size: 24, weight: .semibold))
                             .foregroundColor(TVColors.textPrimary)
 
-                        TextField("", text: $managementServerUrl, prompt: nil)
+                        TextField(String(), text: $managementServerUrl, prompt: nil)
+                            .accessibilityLabel("Server URL")
                             .font(.system(size: 28))
                             .padding(20)
                             .background(
@@ -143,7 +144,7 @@ struct TVServerView: View {
                                 .font(.system(size: 24, weight: .semibold))
                                 .foregroundColor(TVColors.textPrimary)
 
-                            TextField("0EF79C2F-DEE1-419B-BFC8-1BF529332998", text: $setupKey)
+                            TextField(GlobalConstants.setupKeyPlaceholder, text: $setupKey)
                                 .font(.system(size: 24, design: .monospaced))
                                 .padding(20)
                                 .background(

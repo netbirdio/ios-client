@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
     "%@ of %@" : {
       "localizations" : {
         "en" : {
@@ -18,9 +15,6 @@
 
     },
     "%lld Domains" : {
-
-    },
-    "0EF79C2F-DEE1-419B-BFC8-1BF529332998" : {
 
     },
     "About" : {

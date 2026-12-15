@@ -54,12 +54,13 @@ struct VPNOnDemandView: View {
                             .foregroundColor(.accentColor)
                         Text("Wi-Fi")
                         Spacer()
-                        Picker("", selection: $viewModel.onDemandWiFiPolicy) {
+                        Picker("Wi-Fi", selection: $viewModel.onDemandWiFiPolicy) {
                             ForEach(WiFiOnDemandPolicy.allCases, id: \.self) { policy in
                                 Text(policy.displayName).tag(policy)
                             }
                         }
                         .pickerStyle(.menu)
+                        .labelsHidden()
                     }
 
                     HStack {
@@ -67,12 +68,13 @@ struct VPNOnDemandView: View {
                             .foregroundColor(.accentColor)
                         Text("Cellular")
                         Spacer()
-                        Picker("", selection: $viewModel.onDemandCellularPolicy) {
+                        Picker("Cellular", selection: $viewModel.onDemandCellularPolicy) {
                             ForEach(CellularOnDemandPolicy.allCases, id: \.self) { policy in
                                 Text(policy.displayName).tag(policy)
                             }
                         }
                         .pickerStyle(.menu)
+                        .labelsHidden()
                     }
                 } header: {
                     Text("Connect Automatically On")

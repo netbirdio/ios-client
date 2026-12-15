@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
     "%lld Domains" : {
 
     },
@@ -28,9 +25,6 @@
       }
     },
     "/ %@" : {
-
-    },
-    "0EF79C2F-DEE1-419B-BFC8-1BF529332998" : {
 
     },
     "Add this device with a setup key" : {
