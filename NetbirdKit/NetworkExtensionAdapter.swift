@@ -53,8 +53,8 @@ class ConfigSSOListener: NSObject, NetBirdSDKSSOListenerProtocol {
     }
 }
 
-#if os(tvOS)
-/// Thread-safe generation token for cancelling the delayed device-auth IPC retry chain.
+/// Thread-safe generation token: the delayed device-auth IPC retry chain on tvOS, and
+/// the connect attempt that a disconnect has to invalidate on every platform.
 private nonisolated final class LoginRetryState: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt = 0
@@ -78,11 +78,14 @@ private nonisolated final class LoginRetryState: @unchecked Sendable {
         lock.unlock()
     }
 }
-#endif
 
 public class NetworkExtensionAdapter: ObservableObject {
 
     private let logger = Logger(subsystem: "io.netbird.app", category: "NetworkExtensionAdapter")
+
+    /// The current connect attempt. stop() invalidates it, so a login check that was
+    /// still waiting for the management server cannot start the tunnel after a disconnect.
+    private let connectAttempt = LoginRetryState()
 
     #if os(tvOS)
     static let defaultManagementURL = "https://api.netbird.io"
@@ -304,6 +307,7 @@ public class NetworkExtensionAdapter: ObservableObject {
 
     public func loginIfRequired() async {
         logger.info("loginIfRequired: starting...")
+        let attemptID = connectAttempt.begin()
 
         #if os(tvOS)
         // On tvOS, try to initialize config from the main app first.
@@ -320,6 +324,10 @@ public class NetworkExtensionAdapter: ObservableObject {
             self.isLoginRequired()
         }.value
         logger.info("loginIfRequired: isLoginRequired() returned \(needsLogin)")
+        guard connectAttempt.isActive(attemptID) else {
+            logger.info("loginIfRequired: disconnected while the login check ran, not starting")
+            return
+        }
 
         if needsLogin {
             logger.info("loginIfRequired: login required, calling performLogin()")
@@ -1118,6 +1126,7 @@ public class NetworkExtensionAdapter: ObservableObject {
 
     
     func stop() -> Void {
+        connectAttempt.cancel()
         #if os(tvOS)
         loginRetryState.cancel()
         #endif

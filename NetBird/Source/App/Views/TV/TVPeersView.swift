@@ -201,8 +201,11 @@ struct TVPeerListContent: View {
 
     private func closeSearch(_ pickedKey: String?) {
         isSearching = false
-        if let key = pickedKey ?? shownPeerKey ?? displayedKeys.first {
-            shownPeerKey = key
+        // The search may have left a filter that hides the shown peer.
+        let keys = displayedKeys
+        let key = [pickedKey, shownPeerKey].compactMap { $0 }.first(where: keys.contains) ?? keys.first
+        shownPeerKey = key
+        if let key {
             // Wait for the list to be back on screen before moving focus to it.
             DispatchQueue.main.async { focusedPeerKey = key }
         }

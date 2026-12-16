@@ -27,12 +27,23 @@ struct TVNetworksView: View {
         }
     }
 
-    @ViewBuilder
     private var liveContent: some View {
+        TVNetworksGate(routeViewModel: viewModel.routeViewModel,
+                       isConnected: viewModel.extensionStateText == "Connected")
+    }
+}
+
+/// Chooses between the grid and the empty state. It observes the routes itself:
+/// a refresh publishes only on RoutesViewModel, so a parent that doesn't observe it
+/// would keep showing the empty state after the first resource arrives.
+private struct TVNetworksGate: View {
+    @ObservedObject var routeViewModel: RoutesViewModel
+    let isConnected: Bool
+
+    var body: some View {
         // Exit nodes are left out: they get their own selector on the connection screen.
-        if viewModel.extensionStateText == "Connected" &&
-           !viewModel.routeViewModel.resourceRouteInfo.isEmpty {
-            TVNetworkListContent(routeViewModel: viewModel.routeViewModel)
+        if isConnected && !routeViewModel.resourceRouteInfo.isEmpty {
+            TVNetworkListContent(routeViewModel: routeViewModel)
         } else {
             TVNoNetworksView()
         }

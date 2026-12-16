@@ -171,6 +171,10 @@ struct TVSettingsView: View {
             serverHost = Self.currentServerHost()
             showInitialState()
         }
+        // Change Server is a cover over this screen, so onAppear doesn't run again.
+        .onChange(of: viewModel.navigateToServerView) { _, isOpen in
+            if !isOpen { serverHost = Self.currentServerHost() }
+        }
     }
 
     // MARK: Dialogs
@@ -430,8 +434,11 @@ struct TVSettingsView: View {
     // MARK: Values
 
     private static func currentServerHost() -> String {
+        // tvOS keeps the URL it hands the extension in Preferences; a Change Server that
+        // could not write a config file saves it only there.
         let manager = ProfileManager.shared
-        let url = manager.managementURL(forID: manager.getActiveProfileID()) ?? "https://api.netbird.io"
+        let saved = Preferences.loadManagementURL().flatMap { $0.isEmpty ? nil : $0 }
+        let url = saved ?? manager.managementURL(forID: manager.getActiveProfileID()) ?? "https://api.netbird.io"
         return URL(string: url)?.host ?? url
     }
 
@@ -805,6 +812,9 @@ struct TVPreSharedKeyEditor: View {
     private enum Field: Hashable { case key, save, remove, cancel }
 
     @State private var keyText = ""
+    /// The form appears again after every keyboard visit; prefill only the first time,
+    /// so a draft the user cleared stays cleared.
+    @State private var didPrefill = false
     @State private var isTyping = false
     @FocusState private var focused: Field?
 
@@ -882,7 +892,8 @@ struct TVPreSharedKeyEditor: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onExitCommand(perform: onClose)
         .onAppear {
-            if keyText.isEmpty {
+            if !didPrefill {
+                didPrefill = true
                 // Pre-fill with the current key when editing.
                 if viewModel.presharedKeySecure { keyText = viewModel.presharedKey }
             }

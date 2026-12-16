@@ -86,6 +86,11 @@ struct TVExitNodePanel: View {
         .onAppear {
             focused = routeViewModel.selectedExitNode?.name ?? Self.noneKey
         }
+        // A disconnect clears the routes. "None" would then have no selection to clear
+        // in the core, which keeps it for the reconnect, so close instead.
+        .onChange(of: routeViewModel.exitNodes.isEmpty) { _, isEmpty in
+            if isEmpty { onClose() }
+        }
     }
 
     private var rows: some View {

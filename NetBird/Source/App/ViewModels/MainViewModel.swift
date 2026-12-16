@@ -724,7 +724,7 @@ class ViewModel: ObservableObject {
 
                 let sortedPeerInfo = details.peerInfo.sorted { $0.ip < $1.ip }
                 if sortedPeerInfo.count != self.peerViewModel.peerInfo.count || !sortedPeerInfo.elementsEqual(self.peerViewModel.peerInfo, by: { a, b in
-                    a.ip == b.ip && a.connStatus == b.connStatus && a.relayed == b.relayed && a.direct == b.direct && a.connStatusUpdate == b.connStatusUpdate && a.routes.count == b.routes.count
+                    a.ip == b.ip && a.connStatus == b.connStatus && a.relayed == b.relayed && a.direct == b.direct && a.connStatusUpdate == b.connStatusUpdate && a.lastWireguardHandshake == b.lastWireguardHandshake && a.routes.count == b.routes.count
                 }) {
                     print("Setting new peer info: \(sortedPeerInfo.count) Peers")
                     self.peerViewModel.peerInfo = sortedPeerInfo
