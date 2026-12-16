@@ -537,19 +537,36 @@ struct TVPeerDetailPanel: View {
         return Self.ago(peer.lastWireguardHandshake)
     }
 
-    private static let dateFormatter: DateFormatter = {
+    private static func formatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        formatter.dateFormat = format
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         return formatter
-    }()
+    }
 
-    /// Same input format as the iOS peer sheet; "0001-01-01 …" means never.
-    /// Short form for reading at a distance: "12 s ago", "5 min ago".
+    private static let zonedFormatter = formatter("yyyy-MM-dd HH:mm:ss Z")
+    private static let plainFormatter = formatter("yyyy-MM-dd HH:mm:ss")
+
+    /// The SDK sends the handshake as Go's `time.Time.String()`:
+    /// "2026-12-16 12:00:00.123456789 +0000 UTC". The fraction is dropped (the age is
+    /// shown in whole seconds) and the offset is kept, so a non-UTC time reads right.
+    /// A bare "yyyy-MM-dd HH:mm:ss" is read as UTC.
+    static func handshakeDate(_ value: String) -> Date? {
+        let parts = value.split(separator: " ")
+        guard parts.count >= 2 else { return nil }
+        let time = parts[1].split(separator: ".").first.map(String.init) ?? String(parts[1])
+        if parts.count >= 3, parts[2].hasPrefix("+") || parts[2].hasPrefix("-") {
+            return zonedFormatter.date(from: "\(parts[0]) \(time) \(parts[2])")
+        }
+        return plainFormatter.date(from: "\(parts[0]) \(time)")
+    }
+
+    /// "0001-01-01 …" means never. Short form for reading at a distance:
+    /// "12 s ago", "5 min ago".
     private static func ago(_ value: String) -> String {
         if value.isEmpty || value.hasPrefix("0001-01-01") { return "—" }
-        guard let date = dateFormatter.date(from: value) else { return value }
+        guard let date = handshakeDate(value) else { return value }
         let seconds = max(0, Int(Date().timeIntervalSince(date)))
         switch seconds {
         case ..<60: return "\(seconds) s ago"

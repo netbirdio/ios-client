@@ -131,9 +131,11 @@ struct TVMainView: View {
                         // one full-screen cover has to go before the next arrives.
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 700_000_000)
-                            for _ in 0..<20 where viewModel.extensionState != .disconnected {
+                            for _ in 0..<40 where viewModel.extensionState != .disconnected {
                                 try? await Task.sleep(nanoseconds: 250_000_000)
                             }
+                            // Still up: the On Demand confirmation is waiting for the user.
+                            guard viewModel.extensionState == .disconnected else { return }
                             viewModel.navigateToServerView = true
                         }
                     },
@@ -157,10 +159,16 @@ struct TVMainView: View {
         viewModel.networkExtensionAdapter.showBrowser = false
         viewModel.connectPressed = false
         // The extension is parked in startTunnel waiting for this login —
-        // tear it down so it doesn't linger until the watchdog fires. Not close():
-        // with On Demand saved as on it only asks for a disconnect confirmation and
-        // leaves the login running. The login disarmed On Demand already.
-        viewModel.performClose()
+        // tear it down so it doesn't linger until the watchdog fires. Not close()
+        // there: with On Demand saved as on it only asks for a confirmation and
+        // leaves the login running, and the login disarmed On Demand already.
+        // If the login won the race and the tunnel is up with On Demand re-armed,
+        // this is an ordinary disconnect and gets the same confirmation as any other.
+        if viewModel.extensionState == .connected {
+            viewModel.close()
+        } else {
+            viewModel.performClose()
+        }
         viewModel.updateVPNDisplayState()
     }
 
