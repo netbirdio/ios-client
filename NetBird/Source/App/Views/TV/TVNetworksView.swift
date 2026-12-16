@@ -2,192 +2,159 @@
 //  TVNetworksView.swift
 //  NetBird
 //
-//  Networks/Routes view optimized for Apple TV.
-//
-//  Displays network routes that can be enabled/disabled.
-//  Uses focus-based toggle instead of tap gestures.
+//  Resources tab for Apple TV (boards Z01–Z04): a grid of resource cards,
+//  each toggled with Select, and an All / Enabled / Disabled filter.
 //
 
 import SwiftUI
+import Combine
 import UIKit
 
 #if os(tvOS)
 
-/// Displays the list of network routes in a tvOS-friendly format.
+/// Displays the network resources in a tvOS-friendly grid.
 struct TVNetworksView: View {
     @EnvironmentObject var viewModel: ViewModel
 
     var body: some View {
         ZStack {
-            TVGradientBackground()
+            TVScreenBackground()
 
-            if viewModel.extensionStateText == "Connected" &&
-               viewModel.routeViewModel.routeInfo.count > 0 {
-                TVNetworkListContent(routeViewModel: viewModel.routeViewModel)
-            } else {
-                TVNoNetworksView()
-            }
+            liveContent
         }
         .onAppear {
             viewModel.routeViewModel.getRoutes()
+        }
+    }
+
+    @ViewBuilder
+    private var liveContent: some View {
+        // Exit nodes are left out: they get their own selector on the connection screen.
+        if viewModel.extensionStateText == "Connected" &&
+           !viewModel.routeViewModel.resourceRouteInfo.isEmpty {
+            TVNetworkListContent(routeViewModel: viewModel.routeViewModel)
+        } else {
+            TVNoNetworksView()
         }
     }
 }
 
 struct TVNetworkListContent: View {
     @ObservedObject var routeViewModel: RoutesViewModel
-    
-    /// Refresh animation state
-    @State private var isRefreshing = false
-    
+
+    @FocusState private var focusedRoute: String?
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 40), count: 3)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // Header (non-focusable)
+        VStack(alignment: .leading, spacing: 30) {
             HStack {
                 Text("Resources")
-                    .font(.system(size: 48, weight: .bold))
-                    .foregroundColor(TVColors.textPrimary)
+                    .font(.system(size: 46, weight: .bold))
+                    .foregroundColor(TVPeerPalette.textPrimary)
 
                 Spacer()
 
-                // Stats
-                Text("\(activeCount) of \(totalCount) enabled")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundColor(TVColors.textSecondary)
-            }
-            .padding(.horizontal, 80)
-            .padding(.top, 40)
-
-            // Filter bar with refresh button (all focusable items on same row)
-            HStack {
-                TVFilterBar(
-                    options: ["All", "Enabled", "Disabled"],
-                    selected: $routeViewModel.selectionFilter
-                )
-
-                Spacer()
-
-                Button(action: refresh) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 28))
-                        .foregroundColor(TVColors.textSecondary)
-                        .rotationEffect(.degrees(isRefreshing ? 360 : 0))
-                        .animation(
-                            isRefreshing ? .linear(duration: 1).repeatForever(autoreverses: false) : .default,
-                            value: isRefreshing
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 80)
-            .padding(.bottom, 30)
-
-            // Exit nodes are excluded here on purpose: they are mutually exclusive, so they
-            // get their own selector on the connection screen rather than sitting among
-            // the independently toggled resources.
-            // Network list
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    ForEach(routeViewModel.filteredResourceRoutes, id: \.id) { route in
-                        TVNetworkCard(
-                            route: route,
-                            routeViewModel: routeViewModel
+                HStack(spacing: 8) {
+                    ForEach(["All", "Enabled", "Disabled"], id: \.self) { option in
+                        TVPeerFilterChip(
+                            title: option,
+                            isSelected: routeViewModel.selectionFilter == option,
+                            action: { routeViewModel.selectionFilter = option }
                         )
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color.white.opacity(0.04))
-                )
-                .padding(.top, 15)
-                .padding(.horizontal, 80)
-                .padding(.bottom, 80)
+                .fixedSize()
+            }
+
+            if routes.isEmpty {
+                Text("No resources match the filter.")
+                    .font(.system(size: 25))
+                    .foregroundColor(TVPeerPalette.textSecondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 40) {
+                        // Keyed by name: the core addresses routes by name, and the
+                        // UUIDs are regenerated on every read.
+                        ForEach(routes, id: \.name) { route in
+                            TVNetworkCard(
+                                route: route,
+                                routeViewModel: routeViewModel,
+                                isFocused: focusedRoute == route.name
+                            )
+                            .focused($focusedRoute, equals: route.name)
+                        }
+                    }
+                    // Room for the focused card's lift and shadow.
+                    .padding(20)
+                }
+                .padding(-20)
             }
         }
-    }
-    
-    // Computed Properties
-
-    // Exit nodes are counted by their own selector, not by this list.
-    private var activeCount: Int {
-        routeViewModel.resourceRouteInfo.filter { $0.selected }.count
+        .padding(.horizontal, 90)
+        .padding(.top, 10)
+        // Only a starting point: assigning the focus on appear would pull it out of
+        // the tab bar while the user is just moving across the tabs.
+        .defaultFocus($focusedRoute, routes.first?.name)
     }
 
-    private var totalCount: Int {
-        routeViewModel.resourceRouteInfo.count
-    }
-    
-    // Actions
-    
-    private func refresh() {
-        isRefreshing = true
-        routeViewModel.getRoutes()
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            isRefreshing = false
-        }
-    }
+    private var routes: [RoutesSelectionInfo] { routeViewModel.filteredResourceRoutes }
 }
 
-// Individual Network Card
+/// One resource: name, switch, address and what Select will do.
 struct TVNetworkCard: View {
     // Must be @ObservedObject: `selected` is a plain var on RoutesSelectionInfo,
     // so the view only re-renders when objectWillChange fires.
     @ObservedObject var route: RoutesSelectionInfo
     @ObservedObject var routeViewModel: RoutesViewModel
-
-    @FocusState private var isFocused: Bool
+    let isFocused: Bool
 
     var body: some View {
         Button(action: toggleRoute) {
-            HStack(spacing: 20) {
-                // Status toggle indicator
-                ZStack {
-                    Capsule()
-                        .fill(route.selected ? Color.green : Color.gray.opacity(0.3))
-                        .frame(width: 70, height: 40)
-
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 32, height: 32)
-                        .offset(x: route.selected ? 15 : -15)
-                        .animation(.easeInOut(duration: 0.2), value: route.selected)
-                }
-
-                // Route info
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 16) {
                     Text(route.name)
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundColor(isFocused ? .black : TVColors.textPrimary)
+                        .font(.system(size: 33, weight: .bold))
+                        .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textPrimary)
                         .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text(routeDisplayText)
-                        .font(.system(size: 18))
-                        .foregroundColor(isFocused ? .black.opacity(0.6) : TVColors.textSecondary)
-                        .lineLimit(2)
+                    TVResourceSwitch(isOn: route.selected, isFocused: isFocused)
                 }
 
-                Spacer()
+                Spacer(minLength: 12)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(address)
+                        .font(.system(size: 25, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(route.selected ? "Enabled · Press Select to disable"
+                                        : "Disabled · Press Select to enable")
+                        .font(.system(size: 23))
+                        .lineLimit(1)
+                }
+                .foregroundColor(isFocused ? TVPeerPalette.subtitleOnFocus : TVPeerPalette.textSecondary)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 18)
+            .padding(.vertical, 30)
+            .padding(.horizontal, 34)
+            .frame(maxWidth: .infinity, minHeight: 200, maxHeight: 200, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isFocused ? Color.white : Color.clear)
+                TVSurface(cornerRadius: 24, isFocused: isFocused)
             )
+            .scaleEffect(isFocused ? 1.05 : 1)
+            .compositingGroup() // shadow the outline, not every glyph inside
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
         }
         .buttonStyle(TVSettingsButtonStyle())
-        .focused($isFocused)
     }
 
-    private var routeDisplayText: String {
+    private var address: String {
         if let domains = route.domains, !domains.isEmpty {
-            if domains.count > 2 {
-                return "\(domains.count) Domains"
-            }
-            return domains.map { $0.domain }.joined(separator: ", ")
+            if domains.count > 2 { return "\(domains.count) domains" }
+            return domains.map(\.domain).joined(separator: ", ")
         }
         return route.network ?? ""
     }
@@ -201,49 +168,40 @@ struct TVNetworkCard: View {
     }
 }
 
-struct TVNoNetworksView: View {
-    @State private var showDocsQR = false
+/// The switch drawn on a resource card. It is not focusable itself: the
+/// whole card is the button.
+struct TVResourceSwitch: View {
+    let isOn: Bool
+    let isFocused: Bool
+
+    private static let off = Color(red: 0x4A / 255, green: 0x4F / 255, blue: 0x57 / 255)        // #4A4F57
+    private static let offFocused = TVPeerPalette.idle                                            // #8A919B
 
     var body: some View {
-        VStack(spacing: 40) {
-            Image("icon-empty-box")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 200)
-
-            Text("No Resources Available")
-                .font(.system(size: 44, weight: .bold))
-                .foregroundColor(TVColors.textPrimary)
-
-            Text("Connect to NetBird to see available networks,\nor configure network routes in your NetBird admin.")
-                .font(.system(size: 32))
-                .foregroundColor(TVColors.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 700)
-
-            Button {
-                showDocsQR = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 26))
-                    Text("Visit docs.netbird.io")
-                        .font(.system(size: 28))
-                }
-                .foregroundColor(.accentColor)
+        Capsule()
+            .fill(isOn ? TVPeerPalette.connecting : (isFocused ? Self.offFocused : Self.off))
+            .frame(width: 84, height: 48)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 40, height: 40)
+                    .padding(4)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 20)
-        }
-        .sheet(isPresented: $showDocsQR) {
-            TVQRCodeSheet(
-                url: "https://docs.netbird.io/how-to/networks",
-                title: "Network Resources",
-                subtitle: "Scan this QR code to visit our docs"
-            )
-        }
+            .animation(.easeInOut(duration: 0.2), value: isOn)
     }
 }
+
+/// Shown when the tunnel is down or there is no resource to toggle (board Z04).
+struct TVNoNetworksView: View {
+    var body: some View {
+        TVEmptyStateView(
+            title: "No Resources Available",
+            message: "It looks like there are no resources that you can connect to."
+        )
+    }
+}
+
+
 
 struct TVNetworksView_Previews: PreviewProvider {
     static var previews: some View {
