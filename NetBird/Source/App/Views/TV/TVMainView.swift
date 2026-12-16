@@ -15,6 +15,7 @@ import SwiftUI
 import Combine
 import UIKit
 import NetworkExtension
+import Network
 import NetBirdSDK
 import os
 
@@ -32,7 +33,7 @@ struct TVMainView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            TVConnectionView()
+            TVConnectionView(onDemandAlertResolved: onDemandAlertResolved)
                 .tabItem {
                     Label("Connection", systemImage: "network")
                 }
@@ -76,17 +77,6 @@ struct TVMainView: View {
         }
         .environmentObject(viewModel)
         .onChange(of: viewModel.extensionState) { openChangeServerIfReady() }
-        .onChange(of: viewModel.showOnDemandDisconnectAlert) { _, showing in
-            guard !showing, changeServerPending else { return }
-            // "Turn Off & Disconnect" goes on to stop the tunnel; Cancel leaves it up.
-            // Give the confirmed path time to start before dropping the request.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                if changeServerPending, viewModel.extensionState != .disconnected,
-                   !viewModel.disconnectPressed {
-                    changeServerPending = false
-                }
-            }
-        }
         // Server configuration sheet (change server)
         .fullScreenCover(isPresented: $viewModel.navigateToServerView) {
             TVServerView(isPresented: $viewModel.navigateToServerView)
@@ -160,6 +150,18 @@ struct TVMainView: View {
         }
     }
 
+    /// Cancel or Back on the On Demand confirmation withdraws a pending Change Server.
+    /// After "Turn Off & Disconnect" the tunnel may already be down, with no state
+    /// change left to wait for, so check right away.
+    private func onDemandAlertResolved(_ confirmed: Bool) {
+        guard changeServerPending else { return }
+        if confirmed {
+            openChangeServerIfReady()
+        } else {
+            changeServerPending = false
+        }
+    }
+
     /// Opens Change Server once the tunnel is down, so the cancelled login can't finish
     /// against the old server, and never over the On Demand confirmation.
     private func openChangeServerIfReady() {
@@ -195,6 +197,8 @@ struct TVMainView: View {
 /// left, this device and the network at a glance on the right.
 struct TVConnectionView: View {
     @EnvironmentObject var viewModel: ViewModel
+    var onDemandAlertResolved: (Bool) -> Void = { _ in }
+    @StateObject private var network = TVNetworkMonitor()
 
     private enum Field: Hashable { case toggle, device, exitNode }
     private enum Panel { case exitNode, addresses }
@@ -242,7 +246,7 @@ struct TVConnectionView: View {
             // A manual disconnect while On Demand is armed needs a confirmation:
             // the system would otherwise bring the tunnel straight back up.
             if viewModel.showOnDemandDisconnectAlert {
-                TVOnDemandDisconnectAlert(viewModel: viewModel)
+                TVOnDemandDisconnectAlert(viewModel: viewModel, onResolve: onDemandAlertResolved)
             }
         }
         .animation(.easeOut(duration: 0.25), value: panel)
@@ -366,8 +370,9 @@ struct TVConnectionView: View {
         return !viewModel.fqdn.isEmpty || !(Preferences.loadConfigFromUserDefaults() ?? "").isEmpty
     }
 
+    /// viewModel.networkUnavailable is fed only on iOS; tvOS watches the path itself.
     private var isOffline: Bool {
-        return viewModel.networkUnavailable
+        network.isOffline
     }
 
     private var fqdn: String {
@@ -633,6 +638,26 @@ struct TVMainView_Previews: PreviewProvider {
     static var previews: some View {
         TVMainView()
             .environmentObject(ViewModel())
+    }
+}
+
+/// Whether this Apple TV has a network path at all, for the Network Issues banner.
+final class TVNetworkMonitor: ObservableObject {
+    @Published private(set) var isOffline = false
+    private let monitor = NWPathMonitor()
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let offline = path.status != .satisfied
+            DispatchQueue.main.async {
+                if self?.isOffline != offline { self?.isOffline = offline }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "io.netbird.tv.networkMonitor"))
+    }
+
+    deinit {
+        monitor.cancel()
     }
 }
 
