@@ -2,356 +2,348 @@
 //  TVPeersView.swift
 //  NetBird
 //
-//  Peers list view optimized for Apple TV.
+//  Peers tab for Apple TV: the list with search and status filters on the
+//  left, the details of the focused peer on the right. The details follow
+//  the focus, so browsing peers with the remote needs no open/close step.
 //
-//  Key differences from iOS PeerTabView:
-//  - No swipe gestures or context menus (tvOS uses focus + select)
-//  - Larger cards for readability from distance
-//  - Focus-based selection instead of tap
-//  - No clipboard (tvOS limitation)
+//  Layout and sizes follow the tvOS prototypes (boards X01–X05).
 //
 
 import SwiftUI
 import UIKit
+import CoreImage.CIFilterBuiltins
 
 #if os(tvOS)
+
+/// Colours of the tvOS prototypes: brand dark grey, one level per surface.
+enum TVPeerPalette {
+    // The iOS app's background (BgMenu, dark appearance), so both apps look the same.
+    static let background = Color(red: 0x1A / 255, green: 0x1C / 255, blue: 0x1F / 255)   // #1A1C1F
+    static let panel = Color(red: 0x22 / 255, green: 0x25 / 255, blue: 0x2A / 255)        // #22252A
+    static let shownRow = Color(red: 0x2E / 255, green: 0x32 / 255, blue: 0x37 / 255)     // #2E3237
+    static let selectedChip = Color(red: 0x3A / 255, green: 0x3F / 255, blue: 0x46 / 255) // #3A3F46
+    static let textPrimary = Color(red: 0xFE / 255, green: 0xFF / 255, blue: 0xFF / 255)  // #FEFFFF
+    static let textSecondary = Color(red: 0xA3 / 255, green: 0xAA / 255, blue: 0xB4 / 255) // #A3AAB4
+    static let textChip = Color(red: 0xC9 / 255, green: 0xCE / 255, blue: 0xD6 / 255)     // #C9CED6
+    static let textOnFocus = background
+    static let subtitleOnFocus = Color(red: 0x4A / 255, green: 0x4F / 255, blue: 0x57 / 255) // #4A4F57
+    static let connected = Color(red: 0x3F / 255, green: 0xB9 / 255, blue: 0x50 / 255)    // #3FB950
+    static let connecting = Color(red: 0xF6 / 255, green: 0x83 / 255, blue: 0x30 / 255)   // #F68330
+    static let idle = Color(red: 0x8A / 255, green: 0x91 / 255, blue: 0x9B / 255)         // #8A919B
+}
+
+// MARK: - Liquid Glass
+
+/// Screen background: the same flat dark as the iOS app, on every tvOS version.
+struct TVScreenBackground: View {
+    var body: some View {
+        TVPeerPalette.background
+            .ignoresSafeArea()
+    }
+}
+
+/// Resting surface of cards, rows, chips, fields and panels: Liquid Glass on tvOS 26
+/// and later, the flat panel colour before. A focused surface is solid white on every
+/// version, so the focused element stays as easy to find from the couch as before.
+struct TVSurface: View {
+    let cornerRadius: CGFloat
+    var isFocused = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        if isFocused {
+            shape.fill(TVPeerPalette.textPrimary)
+        } else if #available(tvOS 26.0, *) {
+            // A dark tint keeps text contrast on the glass close to the flat panel's.
+            shape.fill(TVPeerPalette.panel.opacity(0.45))
+                .glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(TVPeerPalette.panel)
+        }
+    }
+}
 
 struct TVPeersView: View {
     @EnvironmentObject var viewModel: ViewModel
 
     var body: some View {
         ZStack {
-            TVGradientBackground()
+            TVScreenBackground()
 
-            if viewModel.extensionStateText == "Connected" &&
-               viewModel.peerViewModel.peerInfo.count > 0 {
-                TVPeerListContent()
-            } else {
-                TVNoPeersView()
-            }
+            liveContent
+        }
+    }
+
+    @ViewBuilder
+    private var liveContent: some View {
+        if viewModel.extensionStateText == "Connected" &&
+           viewModel.peerViewModel.peerInfo.count > 0 {
+            TVPeerListContent(peers: viewModel.peerViewModel)
+        } else {
+            TVNoPeersView()
         }
     }
 }
 
 struct TVPeerListContent: View {
-    @EnvironmentObject var viewModel: ViewModel
+    @ObservedObject var peers: PeerViewModel
 
-    /// Currently selected peer for detail view
-    @State private var selectedPeer: PeerInfo?
+    /// Peer whose details are shown. Follows the focus while it is in the
+    /// list and stays put when the focus moves to the search or filters.
+    @State private var shownPeerKey: String?
 
-    @FocusState private var isSearchFocused: Bool
+    @FocusState private var focusedPeerKey: String?
+
+    /// True while the search field and keyboard are on screen (board X03).
+    @State private var isSearching = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Left Side - Peer List
-            VStack(alignment: .leading, spacing: 20) {
-                // Header with count
-                HStack {
-                    Text("Peers")
-                        .font(.system(size: 48, weight: .bold))
-                        .foregroundColor(TVColors.textPrimary)
-
-                    Spacer()
-
-                    Text("\(connectedCount) of \(totalCount) connected")
-                        .font(.system(size: 30, weight: .medium))
-                        .foregroundColor(TVColors.textSecondary)
-                }
-                .padding(.horizontal, 50)
-                .padding(.top, 40)
-
-                // Search field
-                HStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 24))
-                        .foregroundColor(TVColors.textSecondary)
-
-                    TextField("Search peers...", text: $viewModel.peerViewModel.peerFilter)
-                        .font(.system(size: 28))
-                        .foregroundColor(TVColors.textPrimary)
-                        .autocorrectionDisabled()
-                        .onChange(of: viewModel.peerViewModel.peerFilter) {
-                            selectedPeer = nil
-                        }
-
-                    if !viewModel.peerViewModel.peerFilter.isEmpty {
-                        Button {
-                            viewModel.peerViewModel.peerFilter = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 24))
-                                .foregroundColor(TVColors.textSecondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(20)
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color.white.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(isSearchFocused ? Color.accentColor : Color.white.opacity(0.1), lineWidth: isSearchFocused ? 3 : 1)
-                )
-                .focused($isSearchFocused)
-                .padding(.horizontal, 50)
-
-                // Filter row
-                TVFilterBar(
-                    options: ["All", "Connected", "Connecting", "Idle"],
-                    selected: $viewModel.peerViewModel.selectionFilter
-                )
-                .padding(.horizontal, 50)
-                .padding(.bottom, 10)
-
-                // Peer list (scrollable, focus-navigable)
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(filteredPeers, id: \.id) { peer in
-                            TVPeerCard(
-                                peer: peer,
-                                isSelected: selectedPeer?.id == peer.id,
-                                onSelect: { selectedPeer = peer }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 20)
-                            .fill(Color.white.opacity(0.04))
-                    )
-                    .padding(.top, 15)
-                    .padding(.horizontal, 50)
-                    .padding(.bottom, 50)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            
-            // Right Side - Peer Details
-            if let peer = selectedPeer {
-                TVPeerDetailView(peer: peer)
-                    .frame(width: 500)
-                    .transition(.move(edge: .trailing))
-            }
+        if isSearching {
+            TVPeerSearchMode(peers: peers, onClose: closeSearch)
+        } else {
+            browser
         }
     }
-    
-    // Computed Properties
 
-    private var connectedCount: Int {
-        viewModel.peerViewModel.peerInfo.filter { $0.connStatus == "Connected" }.count
+    private var browser: some View {
+        HStack(alignment: .top, spacing: 60) {
+            listColumn
+                .frame(width: 760)
+
+            detailColumn
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .padding(.horizontal, 90)
+        .padding(.top, 10)
+        .onAppear(perform: showInitialPeer)
+        // Only a starting point: assigning the focus on appear would pull it out of
+        // the tab bar while the user is just moving across the tabs.
+        .defaultFocus($focusedPeerKey, shownPeerKey)
+        .onChange(of: focusedPeerKey) { _, key in
+            if let key { shownPeerKey = key }
+        }
+        .onChange(of: displayedKeys) { _, keys in
+            // A filter or a refresh dropped the shown peer: show the first one left.
+            if let shown = shownPeerKey, keys.contains(shown) { return }
+            shownPeerKey = keys.first
+        }
     }
 
-    private var totalCount: Int {
-        viewModel.peerViewModel.peerInfo.count
-    }
+    // MARK: - Left column
 
-    private var filteredPeers: [PeerInfo] {
-        viewModel.peerViewModel.displayedPeers
-    }
-}
-
-// Individual Peer Card
-struct TVPeerCard: View {
-    let peer: PeerInfo
-    let isSelected: Bool
-    let onSelect: () -> Void
-
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: 20) {
-                // Status indicator
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 16, height: 16)
-
-                // Peer info
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(peer.fqdn)
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundColor(isFocused ? .black : TVColors.textPrimary)
-                        .lineLimit(1)
-
-                    Text(peer.ip)
-                        .font(.system(size: 18, design: .monospaced))
-                        .foregroundColor(isFocused ? .black.opacity(0.6) : TVColors.textSecondary)
-                }
-
-                Spacer()
-
-                // Connection type badge
-                if peer.connStatus == "Connected" {
-                    Text(peer.relayed ? "Relayed" : "Direct")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(isFocused ? .black.opacity(0.7) : .white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(isFocused ? Color.black.opacity(0.1) : (peer.relayed ? Color.orange : Color.green))
+    private var listColumn: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 16) {
+                TVPeerSearchField(text: peers.peerFilter) { isSearching = true }
+                    .frame(minWidth: 150)
+                HStack(spacing: 8) {
+                    ForEach(["All", "Connected", "Connecting", "Idle"], id: \.self) { option in
+                        TVPeerFilterChip(
+                            title: option,
+                            isSelected: peers.selectionFilter == option,
+                            action: { peers.selectionFilter = option }
                         )
-                }
-
-                // Selection indicator
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 20))
-                    .foregroundColor(isFocused ? .black.opacity(0.5) : TVColors.textSecondary)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 18)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isFocused ? Color.white : Color.clear)
-            )
-        }
-        .buttonStyle(TVSettingsButtonStyle())
-        .focused($isFocused)
-    }
-
-    private var statusColor: Color {
-        switch peer.connStatus {
-        case "Connected": return .green
-        case "Connecting": return .orange
-        default: return .gray
-        }
-    }
-}
-
-// Peer Detail Panel
-struct TVPeerDetailView: View {
-    let peer: PeerInfo
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Peer Details")
-                    .font(.system(size: 36, weight: .bold))
-                    .foregroundColor(TVColors.textPrimary)
-                    .padding(.bottom, 10)
-
-                // Info section
-                TVSettingsSection(title: "Info") {
-                    TVDetailInfoRow(icon: "desktopcomputer", label: "Hostname", value: peer.fqdn)
-                    TVDetailInfoRow(icon: "network", label: "IP Address", value: peer.ip)
-                }
-
-                // Connection section
-                TVSettingsSection(title: "Connection") {
-                    TVDetailInfoRow(
-                        icon: peer.connStatus == "Connected" ? "circle.fill" : "circle",
-                        label: "Status",
-                        value: peer.connStatus,
-                        valueColor: statusColor
-                    )
-                    TVDetailInfoRow(
-                        icon: peer.relayed ? "arrow.triangle.swap" : "point.topleft.down.to.point.bottomright.curvepath",
-                        label: "Type",
-                        value: peer.relayed ? "Relayed" : "Direct"
-                    )
-                    if !peer.latency.isEmpty && peer.latency != "0ms" {
-                        TVDetailInfoRow(icon: "timer", label: "Latency", value: peer.latency)
                     }
                 }
+                .fixedSize()
+            }
 
-                // Routes section
-                if !peer.routes.isEmpty {
-                    TVSettingsSection(title: "Routes") {
-                        ForEach(peer.routes, id: \.self) { route in
-                            TVDetailInfoRow(icon: "arrow.triangle.branch", label: "Route", value: route)
+            if displayedPeers.isEmpty {
+                Text("No peers match the search or filter.")
+                    .font(.system(size: 25))
+                    .foregroundColor(TVPeerPalette.textSecondary)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 20)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(displayedPeers, id: \.stableKey) { peer in
+                            TVPeerRow(
+                                peer: peer,
+                                isShown: shownPeerKey == peer.stableKey,
+                                isFocused: focusedPeerKey == peer.stableKey
+                            )
+                            .focused($focusedPeerKey, equals: peer.stableKey)
                         }
                     }
+                    // Room for the focused row's lift and shadow.
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 16)
                 }
+                .padding(.horizontal, -16)
             }
-            .padding(30)
         }
-        .background(
-            LinearGradient(
-                colors: [TVColors.gradientTop, TVColors.gradientBottom],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
     }
 
-    private var statusColor: Color {
-        switch peer.connStatus {
-        case "Connected": return .green
-        case "Connecting": return .orange
-        default: return .gray
+    // MARK: - Right column
+
+    @ViewBuilder
+    private var detailColumn: some View {
+        if let peer = shownPeer {
+            TVPeerDetailPanel(peer: peer)
+        } else {
+            TVSurface(cornerRadius: 28)
         }
+    }
+
+    // MARK: - Data
+
+    private var displayedPeers: [PeerInfo] { peers.displayedPeers }
+
+    private var displayedKeys: [String] { displayedPeers.map(\.stableKey) }
+
+    private var shownPeer: PeerInfo? {
+        guard let key = shownPeerKey else { return nil }
+        // Look up the current object: a refresh replaces PeerInfo instances.
+        return peers.peerInfo.first { $0.stableKey == key }
+    }
+
+    private func closeSearch(_ pickedKey: String?) {
+        isSearching = false
+        if let key = pickedKey ?? shownPeerKey ?? displayedKeys.first {
+            shownPeerKey = key
+            // Wait for the list to be back on screen before moving focus to it.
+            DispatchQueue.main.async { focusedPeerKey = key }
+        }
+    }
+
+    private func showInitialPeer() {
+        guard shownPeerKey == nil else { return }
+        shownPeerKey = displayedKeys.first
     }
 }
 
-/// Focusable detail row matching TVSettingsInfoRow style.
-struct TVDetailInfoRow: View {
-    let icon: String
-    let label: String
-    let value: String
-    var valueColor: Color? = nil
+// MARK: - Search and filters
+
+/// Looks like the filter chips. Selecting it switches the tab to search
+/// mode (board X03), so typing never leaves the Peers tab.
+struct TVPeerSearchField: View {
+    let text: String
+    let action: () -> Void
 
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        Button(action: {}) {
-            HStack(spacing: 20) {
-                Image(systemName: icon)
-                    .font(.system(size: 28))
-                    .foregroundColor(isFocused ? .black.opacity(0.5) : (valueColor ?? TVColors.textSecondary))
-                    .frame(width: 40)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(label)
-                        .font(.system(size: 18))
-                        .foregroundColor(isFocused ? .black.opacity(0.5) : TVColors.textSecondary)
-
-                    Text(value)
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundColor(isFocused ? .black : (valueColor ?? TVColors.textPrimary))
-                        .lineLimit(2)
-                }
-
-                Spacer()
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 24, weight: .medium))
+                Text(text.isEmpty ? "Search" : text)
+                    .font(.system(size: 25))
+                    .foregroundColor(isFocused ? TVPeerPalette.textOnFocus
+                                     : (text.isEmpty ? TVPeerPalette.textSecondary : TVPeerPalette.textPrimary))
+                    .lineLimit(1)
             }
+            .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textSecondary)
             .padding(.horizontal, 24)
-            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isFocused ? Color.white : Color.clear)
+                TVSurface(cornerRadius: 16, isFocused: isFocused)
             )
+            .scaleEffect(isFocused ? 1.06 : 1)
+            .compositingGroup() // shadow the outline, not every glyph inside
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
         }
         .buttonStyle(TVSettingsButtonStyle())
         .focused($isFocused)
     }
 }
 
-struct TVFilterBar: View {
-    let options: [String]
-    @Binding var selected: String
+/// Search mode of the Peers tab (board X03): the system search field with
+/// its one-line keyboard on top, matching peers below, all inside the tab.
+/// The list filters on every letter. Picking a peer, or Back, leaves the mode.
+struct TVPeerSearchMode: View {
+    @ObservedObject var peers: PeerViewModel
+    /// Called with the picked peer's key, or nil when the user backs out.
+    let onClose: (String?) -> Void
+
+    @State private var closed = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(options, id: \.self) { option in
-                TVFilterButton(
-                    title: option,
-                    isSelected: selected == option,
-                    action: { selected = option }
-                )
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 10) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "iphone")
+                            .font(.system(size: 24))
+                            .foregroundColor(TVPeerPalette.connecting)
+                        Text("Type on your iPhone: a notification appears when this field is active.")
+                            .font(.system(size: 23))
+                            .foregroundColor(TVPeerPalette.textChip)
+                    }
+                    .padding(.horizontal, 28)
+                    .frame(height: 64)
+                    .background(TVSurface(cornerRadius: 16))
+                    .padding(.bottom, 20)
+
+                    if peers.displayedPeers.isEmpty {
+                        Text("No peers match the search or filter.")
+                            .font(.system(size: 25))
+                            .foregroundColor(TVPeerPalette.textSecondary)
+                            .padding(.top, 20)
+                    } else {
+                        ForEach(peers.displayedPeers, id: \.stableKey) { peer in
+                            TVPeerSearchResultRow(peer: peer) { close(peer.stableKey) }
+                        }
+                    }
+                }
+                .frame(width: 1200)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
             }
-            Spacer()
         }
-        .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color.white.opacity(0.04))
-        )
+        // tvOS has no programmatic activation; the field is the first focusable
+        // view here, so it takes the focus when search mode opens.
+        .searchable(text: $peers.peerFilter, prompt: "Name or IP address")
+        .autocorrectionDisabled()
+        .onExitCommand { close(nil) }
+    }
+
+    private func close(_ key: String?) {
+        guard !closed else { return }
+        closed = true
+        onClose(key)
     }
 }
 
-struct TVFilterButton: View {
+/// One search result: status, name and IP on one line.
+struct TVPeerSearchResultRow: View {
+    let peer: PeerInfo
+    let action: () -> Void
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 18) {
+                TVPeerStatusIcon(status: peer.connStatus)
+                Text(peer.shortName)
+                    .font(.system(size: 29, weight: .semibold))
+                    .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 20)
+                Text(peer.ip)
+                    .font(.system(size: 27, design: .monospaced))
+                    .foregroundColor(isFocused ? TVPeerPalette.subtitleOnFocus : TVPeerPalette.textSecondary)
+            }
+            .padding(.horizontal, 26)
+            .frame(height: 70)
+            .background(
+                TVSurface(cornerRadius: 14, isFocused: isFocused)
+            )
+            .scaleEffect(isFocused ? 1.03 : 1)
+            .compositingGroup() // shadow the outline, not every glyph inside
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
+        }
+        .buttonStyle(TVSettingsButtonStyle())
+        .focused($isFocused)
+    }
+}
+
+struct TVPeerFilterChip: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
@@ -361,69 +353,299 @@ struct TVFilterButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 22, weight: isSelected ? .semibold : .medium))
-                .foregroundColor(
-                    isFocused ? .black :
-                    (isSelected ? TVColors.textPrimary : TVColors.textSecondary)
-                )
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
+                .font(.system(size: 25, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundColor(isFocused ? TVPeerPalette.textOnFocus
+                                 : (isSelected ? TVPeerPalette.textPrimary : TVPeerPalette.textChip))
+                .padding(.horizontal, 26)
+                .frame(height: 64)
                 .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(
-                            isFocused ? Color.white :
-                            (isSelected ? Color.white.opacity(0.1) : Color.clear)
-                        )
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(isFocused ? TVPeerPalette.textPrimary
+                              : (isSelected ? TVPeerPalette.selectedChip : Color.clear))
                 )
+                .scaleEffect(isFocused ? 1.06 : 1)
+                .compositingGroup() // shadow the outline, not every glyph inside
+                .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+                .animation(.easeOut(duration: 0.15), value: isFocused)
         }
         .buttonStyle(TVSettingsButtonStyle())
         .focused($isFocused)
     }
 }
 
-struct TVNoPeersView: View {
-    @State private var showDocsQR = false
+// MARK: - Peer row
+
+struct TVPeerRow: View {
+    let peer: PeerInfo
+    /// The row whose details are on the right; marked while focus is elsewhere.
+    let isShown: Bool
+    let isFocused: Bool
 
     var body: some View {
-        VStack(spacing: 40) {
-            Image("icon-empty-box")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 200)
+        Button(action: {}) {
+            HStack(spacing: 22) {
+                TVPeerStatusIcon(status: peer.connStatus)
 
-            Text("No Peers Available")
-                .font(.system(size: 44, weight: .bold))
-                .foregroundColor(TVColors.textPrimary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(peer.shortName)
+                        .font(.system(size: 29, weight: .semibold))
+                        .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textPrimary)
+                        .lineLimit(1)
 
-            Text("Connect to NetBird to see your peers,\nor add devices to your network.")
-                .font(.system(size: 32))
-                .foregroundColor(TVColors.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 600)
-
-            Button {
-                showDocsQR = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 26))
-                    Text("Visit docs.netbird.io")
-                        .font(.system(size: 28))
+                    Text("\(peer.connStatus) · \(peer.ip)")
+                        .font(.system(size: 23))
+                        .foregroundColor(isFocused ? TVPeerPalette.subtitleOnFocus : TVPeerPalette.textSecondary)
+                        .lineLimit(1)
                 }
-                .foregroundColor(.accentColor)
+
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 20)
-        }
-        .sheet(isPresented: $showDocsQR) {
-            TVQRCodeSheet(
-                url: "https://docs.netbird.io",
-                title: "Documentation",
-                subtitle: "Scan this QR code to visit our docs"
+            .padding(.horizontal, 28)
+            .frame(height: 88)
+            .background(
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(isFocused ? TVPeerPalette.textPrimary
+                          : (isShown ? TVPeerPalette.shownRow : Color.clear))
             )
+            .scaleEffect(isFocused ? 1.04 : 1)
+            .compositingGroup() // shadow the outline, not every glyph inside
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
+        }
+        .buttonStyle(TVSettingsButtonStyle())
+    }
+}
+
+/// Filled dot = connected, ring = connecting, square = idle: the shape
+/// carries the status too, not only the colour.
+struct TVPeerStatusIcon: View {
+    let status: String
+
+    var body: some View {
+        Group {
+            switch status {
+            case "Connected":
+                Circle().fill(TVPeerPalette.connected)
+            case "Connecting":
+                Circle().strokeBorder(TVPeerPalette.connecting, lineWidth: 4)
+            default:
+                RoundedRectangle(cornerRadius: 4).strokeBorder(TVPeerPalette.idle, lineWidth: 4)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+// MARK: - Detail panel
+
+/// Read-only: nothing here takes focus, so moving the focus right does not
+/// leave the list and the details keep following it.
+struct TVPeerDetailPanel: View {
+    let peer: PeerInfo
+
+    private let columns = [GridItem(.flexible(), spacing: 48, alignment: .topLeading),
+                           GridItem(.flexible(), spacing: 48, alignment: .topLeading)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(peer.shortName)
+                    .font(.system(size: 46, weight: .bold))
+                    .foregroundColor(TVPeerPalette.textPrimary)
+                    .lineLimit(1)
+                Text(peer.fqdn)
+                    .font(.system(size: 27, design: .monospaced))
+                    .foregroundColor(TVPeerPalette.textSecondary)
+                    .lineLimit(1)
+            }
+
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 26) {
+                field("Status", peer.connStatus)
+                field("Connection", connectionType)
+                field("IP Address", peer.ip, mono: true)
+                field("Latency", latency)
+                field("Last handshake", lastHandshake)
+                field("Quantum resistance", quantumResistance)
+                field("Routes", routes, mono: true)
+            }
+
+            Spacer(minLength: 0)
+
+            Text("Details follow focus in the list.")
+                .font(.system(size: 23))
+                .foregroundColor(TVPeerPalette.textSecondary)
+        }
+        .padding(.vertical, 44)
+        .padding(.horizontal, 52)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            TVSurface(cornerRadius: 28)
+        )
+    }
+
+    private func field(_ label: String, _ value: String, mono: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 23))
+                .foregroundColor(TVPeerPalette.textSecondary)
+            Text(value)
+                .font(.system(size: 29, design: mono ? .monospaced : .default))
+                .foregroundColor(TVPeerPalette.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    // MARK: Formatting
+
+    private var isConnected: Bool { peer.connStatus == "Connected" }
+
+    /// "P2P" is the term the other NetBird apps use for a direct connection.
+    private var connectionType: String {
+        guard isConnected else { return "—" }
+        return peer.relayed ? "Relayed" : "P2P"
+    }
+
+    private var latency: String {
+        guard isConnected, !peer.latency.isEmpty, peer.latency != "0ms", peer.latency != "0s" else { return "—" }
+        // "18ms" → "18 ms", as in the prototypes.
+        if let range = peer.latency.range(of: #"^[0-9.]+"#, options: .regularExpression) {
+            return peer.latency[range] + " " + peer.latency[range.upperBound...]
+        }
+        return peer.latency
+    }
+
+    private var quantumResistance: String {
+        guard isConnected else { return "—" }
+        return peer.rosenpassEnabled ? "On" : "Off"
+    }
+
+    private var routes: String {
+        guard !peer.routes.isEmpty else { return "—" }
+        let sorted = peer.routes.sorted()
+        let shown = sorted.prefix(3).joined(separator: ", ")
+        return sorted.count > 3 ? "\(shown) +\(sorted.count - 3)" : shown
+    }
+
+    private var lastHandshake: String {
+        guard isConnected else { return "—" }
+        return Self.ago(peer.lastWireguardHandshake)
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    /// Same input format as the iOS peer sheet; "0001-01-01 …" means never.
+    /// Short form for reading at a distance: "12 s ago", "5 min ago".
+    private static func ago(_ value: String) -> String {
+        if value.isEmpty || value.hasPrefix("0001-01-01") { return "—" }
+        guard let date = dateFormatter.date(from: value) else { return value }
+        let seconds = max(0, Int(Date().timeIntervalSince(date)))
+        switch seconds {
+        case ..<60: return "\(seconds) s ago"
+        case ..<3600: return "\(seconds / 60) min ago"
+        case ..<86_400: return "\(seconds / 3600) h ago"
+        default: return "\(seconds / 86_400) d ago"
         }
     }
 }
+
+// MARK: - Helpers
+
+extension PeerInfo {
+    /// Survives the refreshes that replace PeerInfo objects (their `id` is
+    /// new each time), so focus and the shown peer stay on the same peer.
+    var stableKey: String { pubKey.isEmpty ? ip : pubKey }
+
+    /// Host label without the domain, e.g. "nas-home" for "nas-home.netbird.cloud".
+    var shortName: String {
+        fqdn.split(separator: ".").first.map(String.init) ?? fqdn
+    }
+}
+
+/// Shown when the tunnel is down or the network has no other peers (board X05).
+struct TVNoPeersView: View {
+    var body: some View {
+        TVEmptyStateView(
+            title: "No Peers Available",
+            message: "It looks like there are no machines that you can connect to."
+        )
+    }
+}
+
+/// Empty state shared by Peers and Resources (boards X05, Z04): text on the
+/// left, a QR code to the docs on the right. No docs button: on a TV it could
+/// only open the same QR code again.
+struct TVEmptyStateView: View {
+    private static let docsURL = "https://docs.netbird.io"
+
+    let title: String
+    let message: String
+
+    @State private var qrImage: UIImage?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 100) {
+            VStack(alignment: .leading, spacing: 24) {
+                Image(systemName: "tray")
+                    .font(.system(size: 64, weight: .regular))
+                    .foregroundColor(TVPeerPalette.textChip)
+
+                Text(title)
+                    .font(.system(size: 46, weight: .bold))
+                    .foregroundColor(TVPeerPalette.textPrimary)
+
+                Text(message)
+                    .font(.system(size: 29))
+                    .foregroundColor(TVPeerPalette.textChip)
+                    .lineSpacing(8)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+
+            VStack(spacing: 18) {
+                Group {
+                    if let qrImage {
+                        Image(uiImage: qrImage)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        Color.clear
+                    }
+                }
+                .padding(20)
+                .frame(width: 340, height: 340)
+                .background(RoundedRectangle(cornerRadius: 20).fill(Color.white))
+
+                Text("Scan this QR code to visit our docs")
+                    .font(.system(size: 25))
+                    .foregroundColor(TVPeerPalette.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            if qrImage == nil { qrImage = Self.qrCode(for: Self.docsURL) }
+        }
+    }
+
+    private static func qrCode(for string: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(string.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cgImage = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
+}
+
 
 struct TVPeersView_Previews: PreviewProvider {
     static var previews: some View {

@@ -313,7 +313,12 @@ public class NetworkExtensionAdapter: ObservableObject {
         await initializeConfigFromApp()
         #endif
 
-        let needsLogin = self.isLoginRequired()
+        // isLoginRequired() blocks on a management-server round trip. The tvOS target
+        // builds this class main-actor isolated, so calling it inline froze the whole
+        // UI (tabs included) for as long as the server took to answer.
+        let needsLogin = await Task.detached(priority: .userInitiated) { [self] in
+            self.isLoginRequired()
+        }.value
         logger.info("loginIfRequired: isLoginRequired() returned \(needsLogin)")
 
         if needsLogin {
@@ -446,7 +451,8 @@ public class NetworkExtensionAdapter: ObservableObject {
     }
     #endif
     
-    public func isLoginRequired() -> Bool {
+    /// Blocks on a management-server round trip: call it off the main thread.
+    nonisolated public func isLoginRequired() -> Bool {
         guard let configPath = Preferences.configFile(), let statePath = Preferences.stateFile() else {
             logger.error("isLoginRequired: App group container unavailable - assuming login required")
             return true
