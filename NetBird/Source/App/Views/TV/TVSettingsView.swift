@@ -703,7 +703,8 @@ struct TVDialogButton: View {
 /// tunnel would come straight back up and the disconnect would look like it failed.
 struct TVOnDemandDisconnectAlert: View {
     @ObservedObject var viewModel: ViewModel
-    /// Called with true for "Turn Off & Disconnect", false for Cancel and Back.
+    /// Called with true once "Turn Off & Disconnect" has disarmed On Demand and started
+    /// the disconnect; false for Cancel, Back, or a disarm the system refused.
     var onResolve: (Bool) -> Void = { _ in }
 
     var body: some View {
@@ -713,8 +714,7 @@ struct TVOnDemandDisconnectAlert: View {
             buttons: [
                 .init(title: "Turn Off & Disconnect") {
                     viewModel.showOnDemandDisconnectAlert = false
-                    viewModel.closeWithOnDemandDisabled()
-                    onResolve(true)
+                    viewModel.closeWithOnDemandDisabled(completion: onResolve)
                 },
                 .init(title: "Cancel") { dismiss() },
             ],

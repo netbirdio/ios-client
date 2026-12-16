@@ -150,9 +150,9 @@ struct TVMainView: View {
         }
     }
 
-    /// Cancel or Back on the On Demand confirmation withdraws a pending Change Server.
-    /// After "Turn Off & Disconnect" the tunnel may already be down, with no state
-    /// change left to wait for, so check right away.
+    /// Cancel, Back or a refused disarm on the On Demand confirmation withdraws a pending
+    /// Change Server. This runs only after the disarm finished; the tunnel may already
+    /// be down then, with no state change left to wait for, so check right away.
     private func onDemandAlertResolved(_ confirmed: Bool) {
         guard changeServerPending else { return }
         if confirmed {
