@@ -53,8 +53,8 @@ class ConfigSSOListener: NSObject, NetBirdSDKSSOListenerProtocol {
     }
 }
 
-#if os(tvOS)
-/// Thread-safe generation token for cancelling the delayed device-auth IPC retry chain.
+/// Thread-safe generation token: the delayed device-auth IPC retry chain on tvOS, and
+/// the connect attempt that a disconnect has to invalidate on every platform.
 private nonisolated final class LoginRetryState: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt = 0
@@ -78,11 +78,14 @@ private nonisolated final class LoginRetryState: @unchecked Sendable {
         lock.unlock()
     }
 }
-#endif
 
 public class NetworkExtensionAdapter: ObservableObject {
 
     private let logger = Logger(subsystem: "io.netbird.app", category: "NetworkExtensionAdapter")
+
+    /// The current connect attempt. stop() invalidates it, so a login check that was
+    /// still waiting for the management server cannot start the tunnel after a disconnect.
+    private let connectAttempt = LoginRetryState()
 
     #if os(tvOS)
     static let defaultManagementURL = "https://api.netbird.io"
@@ -149,6 +152,9 @@ public class NetworkExtensionAdapter: ObservableObject {
     @MainActor
     func start() async {
         logger.info("start: ENTRY - beginning VPN start sequence")
+        // Taken before the first suspension, so a disconnect at any point from here on
+        // cancels this attempt.
+        let attemptID = connectAttempt.begin()
         do {
             logger.info("start: calling configureManager()...")
             try await configureManager()
@@ -159,7 +165,7 @@ public class NetworkExtensionAdapter: ObservableObject {
             // process may not be running yet when start() is called.
             restoreConfigIfMissing()
             #endif
-            await loginIfRequired()
+            await loginIfRequired(attemptID: attemptID)
             logger.info("start: loginIfRequired() completed")
         } catch {
             logger.error("start: CAUGHT ERROR - \(error.localizedDescription)")
@@ -303,7 +309,21 @@ public class NetworkExtensionAdapter: ObservableObject {
 
 
     public func loginIfRequired() async {
+        await loginIfRequired(attemptID: connectAttempt.begin())
+    }
+
+    /// False once stop() ran after the attempt began; logs where the attempt was dropped.
+    private func isCurrentAttempt(_ attemptID: UInt, _ step: String) -> Bool {
+        guard connectAttempt.isActive(attemptID) else {
+            logger.info("loginIfRequired: disconnected \(step), not continuing the connect")
+            return false
+        }
+        return true
+    }
+
+    private func loginIfRequired(attemptID: UInt) async {
         logger.info("loginIfRequired: starting...")
+        guard isCurrentAttempt(attemptID, "before the login check") else { return }
 
         #if os(tvOS)
         // On tvOS, try to initialize config from the main app first.
@@ -313,8 +333,14 @@ public class NetworkExtensionAdapter: ObservableObject {
         await initializeConfigFromApp()
         #endif
 
-        let needsLogin = self.isLoginRequired()
+        // isLoginRequired() blocks on a management-server round trip. The tvOS target
+        // builds this class main-actor isolated, so calling it inline froze the whole
+        // UI (tabs included) for as long as the server took to answer.
+        let needsLogin = await Task.detached(priority: .userInitiated) { [self] in
+            self.isLoginRequired()
+        }.value
         logger.info("loginIfRequired: isLoginRequired() returned \(needsLogin)")
+        guard isCurrentAttempt(attemptID, "while the login check ran") else { return }
 
         if needsLogin {
             logger.info("loginIfRequired: login required, calling performLogin()")
@@ -333,6 +359,7 @@ public class NetworkExtensionAdapter: ObservableObject {
                 if case .failed(let error) = result {
                     logger.error("loginIfRequired: could not disarm On Demand: \(error?.localizedDescription ?? "unknown error")")
                 }
+                guard isCurrentAttempt(attemptID, "while On Demand was disarmed") else { return }
             }
             #endif
 
@@ -446,7 +473,8 @@ public class NetworkExtensionAdapter: ObservableObject {
     }
     #endif
     
-    public func isLoginRequired() -> Bool {
+    /// Blocks on a management-server round trip: call it off the main thread.
+    nonisolated public func isLoginRequired() -> Bool {
         guard let configPath = Preferences.configFile(), let statePath = Preferences.stateFile() else {
             logger.error("isLoginRequired: App group container unavailable - assuming login required")
             return true
@@ -1112,6 +1140,7 @@ public class NetworkExtensionAdapter: ObservableObject {
 
     
     func stop() -> Void {
+        connectAttempt.cancel()
         #if os(tvOS)
         loginRetryState.cancel()
         #endif

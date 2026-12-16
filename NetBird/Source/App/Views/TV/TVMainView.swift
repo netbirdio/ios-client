@@ -12,8 +12,10 @@
 //
 
 import SwiftUI
+import Combine
 import UIKit
 import NetworkExtension
+import Network
 import NetBirdSDK
 import os
 
@@ -25,10 +27,13 @@ struct TVMainView: View {
     @EnvironmentObject var viewModel: ViewModel
 
     @State private var selectedTab = 0
+    /// Change Server was chosen on the sign-in screen and waits for the tunnel to go
+    /// down, which can include an On Demand confirmation of any length.
+    @State private var changeServerPending = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            TVConnectionView()
+            TVConnectionView(onDemandAlertResolved: onDemandAlertResolved)
                 .tabItem {
                     Label("Connection", systemImage: "network")
                 }
@@ -62,13 +67,16 @@ struct TVMainView: View {
             }
         }
         .overlay(alignment: .topLeading) {
+            // The Connection tab carries the logo in its own layout (board W01).
             Image("netbird-logo-menu")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 160)
+                .opacity(selectedTab == 0 ? 0 : 1)
                 .allowsHitTesting(false)
         }
         .environmentObject(viewModel)
+        .onChange(of: viewModel.extensionState) { openChangeServerIfReady() }
         // Server configuration sheet (change server)
         .fullScreenCover(isPresented: $viewModel.navigateToServerView) {
             TVServerView(isPresented: $viewModel.navigateToServerView)
@@ -81,14 +89,7 @@ struct TVMainView: View {
                     loginURL: loginURL,
                     userCode: viewModel.networkExtensionAdapter.userCode,
                     isPresented: $viewModel.networkExtensionAdapter.showBrowser,
-                    onCancel: {
-                        viewModel.networkExtensionAdapter.showBrowser = false
-                        viewModel.connectPressed = false
-                        // The extension is parked in startTunnel waiting for this login —
-                        // tear it down so it doesn't linger until the watchdog fires.
-                        viewModel.close()
-                        viewModel.updateVPNDisplayState()
-                    },
+                    onCancel: cancelLogin,
                     onComplete: {
                         #if DEBUG
                         print("Login completed, transferring config to extension...")
@@ -128,6 +129,11 @@ struct TVMainView: View {
                         #endif
                         // Error is displayed in the auth view - user can dismiss manually
                     },
+                    onChangeServer: {
+                        cancelLogin()
+                        changeServerPending = true
+                        openChangeServerIfReady()
+                    },
                     checkLoginDiagnostics: { completion in
                         viewModel.networkExtensionAdapter.checkLoginDiagnostics { diagnostics in
                             if let diagnostics, diagnostics.isComplete {
@@ -143,460 +149,490 @@ struct TVMainView: View {
             }
         }
     }
+
+    /// Cancel, Back or a refused disarm on the On Demand confirmation withdraws a pending
+    /// Change Server. This runs only after the disarm finished; the tunnel may already
+    /// be down then, with no state change left to wait for, so check right away.
+    private func onDemandAlertResolved(_ confirmed: Bool) {
+        guard changeServerPending else { return }
+        if confirmed {
+            openChangeServerIfReady()
+        } else {
+            changeServerPending = false
+        }
+    }
+
+    /// Opens Change Server once the tunnel is down, so the cancelled login can't finish
+    /// against the old server, and never over the On Demand confirmation.
+    private func openChangeServerIfReady() {
+        guard changeServerPending, viewModel.extensionState == .disconnected,
+              !viewModel.showOnDemandDisconnectAlert else { return }
+        changeServerPending = false
+        // One full-screen cover has to finish leaving before the next arrives.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            viewModel.navigateToServerView = true
+        }
+    }
+
+    private func cancelLogin() {
+        viewModel.networkExtensionAdapter.showBrowser = false
+        viewModel.connectPressed = false
+        // The extension is parked in startTunnel waiting for this login —
+        // tear it down so it doesn't linger until the watchdog fires. Not close()
+        // there: with On Demand saved as on it only asks for a confirmation and
+        // leaves the login running, and the login disarmed On Demand already.
+        // If the login won the race and the tunnel is up with On Demand re-armed,
+        // this is an ordinary disconnect and gets the same confirmation as any other.
+        if viewModel.extensionState == .connected {
+            viewModel.close()
+        } else {
+            viewModel.performClose()
+        }
+        viewModel.updateVPNDisplayState()
+    }
+
 }
 
+/// Connection tab (boards W01–W09, V01, V04, V05): the toggle and its status on the
+/// left, this device and the network at a glance on the right.
 struct TVConnectionView: View {
     @EnvironmentObject var viewModel: ViewModel
+    var onDemandAlertResolved: (Bool) -> Void = { _ in }
+    @StateObject private var network = TVNetworkMonitor()
 
-    @State private var showAddressDetails = false
+    private enum Field: Hashable { case toggle, device, exitNode }
+    private enum Panel { case exitNode, addresses }
+
+    @FocusState private var focus: Field?
+    @State private var panel: Panel? = nil
+    /// False while another tab is on screen. Delayed focus requests check it: moving
+    /// the focus into a tab that is no longer shown fights the tab bar and can leave
+    /// the focus stuck.
+    @State private var isVisible = false
+    // Optimistic override, set on Select so the knob moves without waiting for the
+    // OS to report the new tunnel state.
+    @State private var optimisticIsOn: Bool?
 
     var body: some View {
         ZStack {
-            TVGradientBackground(showAccentGlow: false)
+            TVScreenBackground()
 
-            // Central content — fully centered on screen
-            VStack(spacing: 0) {
-                Spacer()
-
-                // Toggle + status — always at the same vertical position
-                TVVPNToggleView(
-                    vpnState: viewModel.vpnDisplayState,
-                    isLocked: viewModel.buttonLock,
-                    onConnect: { viewModel.connect() },
-                    onDisconnect: { viewModel.close() }
-                )
-                .padding(.vertical, 16)
-
-                HStack(spacing: 10) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 10, height: 10)
-                        .shadow(color: statusColor.opacity(0.4), radius: 4)
-
-                    Text(viewModel.extensionStateText)
-                        .font(.system(size: 32, weight: .semibold))
-                        .foregroundColor(statusColor)
-                }
-                .padding(.top, 28)
-
-                // Device info sits below the toggle, mirroring the iOS layout.
-                VStack(spacing: 12) {
-                    Text(viewModel.fqdn.isEmpty ? " " : viewModel.fqdn)
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundColor(TVColors.textSecondary)
-                        .opacity(viewModel.fqdn.isEmpty ? 0 : 1)
-
-                    // Reserve the collapsed row height so the block keeps a stable
-                    // position, but keep the control out of the view tree entirely
-                    // while there is no address — a merely transparent button would
-                    // still swallow Siri Remote focus.
-                    ZStack {
-                        Color.clear.frame(height: 62)
-
-                        if !viewModel.ip.isEmpty {
-                            TVAddressDropdown(
-                                ipv4: viewModel.ip,
-                                ipv6: viewModel.ipv6,
-                                isExpanded: $showAddressDetails
-                            )
-                        }
-                    }
-                }
-                .padding(.top, 36)
-                .onChange(of: viewModel.ip) { _, newValue in
-                    if newValue.isEmpty { showAddressDetails = false }
+            VStack(spacing: 40) {
+                if isOffline {
+                    TVNetworkIssuesBanner()
                 }
 
-                Spacer()
-
-                TVExitNodeSelector(routeViewModel: viewModel.routeViewModel)
-                    .padding(.horizontal, 120)
-                    .padding(.bottom, 24)
-
-                // Bottom stats bar — glanceable network overview
-                HStack(spacing: 50) {
-                    TVCompactStatCard(
-                        icon: "person.3.fill",
-                        title: "Peers",
-                        value: connectedPeersCount,
-                        total: totalPeersCount
-                    )
-
-                    Divider()
-                        .frame(height: 44)
-                        .overlay(Color.white.opacity(0.12))
-
-                    TVCompactStatCard(
-                        icon: "globe",
-                        title: "Resources",
-                        value: activeNetworksCount,
-                        total: totalNetworksCount
-                    )
-
-                    Divider()
-                        .frame(height: 44)
-                        .overlay(Color.white.opacity(0.12))
-
-                    TVCompactStatCard(
-                        icon: "clock.fill",
-                        title: "Status",
-                        value: viewModel.extensionStateText,
-                        total: nil
-                    )
+                HStack(alignment: .center, spacing: 80) {
+                    statusColumn
+                        .frame(maxWidth: .infinity)
+                    detailsColumn
+                        .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 60)
-                .padding(.vertical, 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color.white.opacity(0.05))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                        )
-                )
-                .padding(.horizontal, 120)
-                .padding(.bottom, 50)
+                .frame(maxHeight: .infinity)
+            }
+            .padding(.horizontal, 90)
+            .padding(.bottom, 40)
+            .disabled(panel != nil)
+
+            switch panel {
+            case .exitNode:
+                TVExitNodePanel(routeViewModel: routes) { closePanel(returningTo: .exitNode) }
+            case .addresses:
+                TVAddressPanel(ipv4: ip, ipv6: ipv6, name: fqdn) { closePanel(returningTo: .device) }
+            case nil:
+                EmptyView()
             }
 
             // A manual disconnect while On Demand is armed needs a confirmation:
             // the system would otherwise bring the tunnel straight back up.
             if viewModel.showOnDemandDisconnectAlert {
-                TVOnDemandDisconnectAlert(viewModel: viewModel)
+                TVOnDemandDisconnectAlert(viewModel: viewModel, onResolve: onDemandAlertResolved)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: panel)
+        .defaultFocus($focus, .toggle)
         .onAppear {
             // Coming back to this tab doesn't go through applyExtensionStatus, so refresh
-            // the network map here to keep the exit node selector current. Unconditional: a
+            // the network map here to keep the exit node row current. Unconditional: a
             // read with no tunnel session fails instead of answering "zero routes", and a
             // failed read leaves the cached list alone (see RoutesViewModel.getRoutes).
+            isVisible = true
             viewModel.routeViewModel.getRoutes()
-        }
-    }
-
-    // Computed Properties
-    
-    private var statusColor: Color {
-        switch viewModel.extensionStateText {
-        case "Connected": return .green
-        case "Connecting...", "Disconnecting...": return .orange
-        default: return .red.opacity(0.8)
-        }
-    }
-    
-    private var connectedPeersCount: String {
-        guard viewModel.extensionStateText == "Connected" else { return "0" }
-        return viewModel.peerViewModel.peerInfo.filter { $0.connStatus == "Connected" }.count.description
-    }
-
-    private var totalPeersCount: String {
-        guard viewModel.extensionStateText == "Connected" else { return "0" }
-        return viewModel.peerViewModel.peerInfo.count.description
-    }
-
-    // Exit nodes are reported by their own selector, not counted as resources here.
-    private var activeNetworksCount: String {
-        guard viewModel.extensionStateText == "Connected" else { return "0" }
-        return viewModel.routeViewModel.resourceRouteInfo.filter { $0.selected }.count.description
-    }
-
-    private var totalNetworksCount: String {
-        guard viewModel.extensionStateText == "Connected" else { return "0" }
-        return viewModel.routeViewModel.resourceRouteInfo.count.description
-    }
-}
-
-/// Custom button style that adds a press-down scale animation for tactile feedback.
-/// Applied to the toggle so tvOS does not wrap it in its default focusable card.
-struct TVConnectButtonStyle: ButtonStyle {
-    let isFocused: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : (isFocused ? 1.12 : 1.0))
-            .brightness(configuration.isPressed ? -0.1 : 0)
-            .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
-            .animation(.easeInOut(duration: 0.25), value: isFocused)
-    }
-}
-
-/// tvOS counterpart of the iOS `VPNToggleView`: a pill toggle driven by the Siri
-/// Remote instead of a tap, sized for the 10-foot experience.
-///
-/// Differences from the iOS version that matter on TV:
-/// - Wrapped in a `Button` so the focus engine can reach it (`onTapGesture` never
-///   fires on tvOS — there is no touch input).
-/// - Never `.disabled()`. A disabled view is dropped from the focus tree, so
-///   locking the toggle mid-connect would yank focus up into the tab bar and
-///   leave the user stranded. The lock is enforced inside the action instead.
-/// - Carries an explicit focus ring, because the custom `ButtonStyle` opts out of
-///   the system focus treatment.
-struct TVVPNToggleView: View {
-    let vpnState: VPNDisplayState
-    let isLocked: Bool
-    let onConnect: () -> Void
-    let onDisconnect: () -> Void
-
-    @FocusState private var isFocused: Bool
-    @State private var pulseOpacity: Double = 1.0
-    // Optimistic override: set immediately on select so the thumb moves without
-    // waiting for the OS to report the new tunnel state
-    @State private var optimisticIsOn: Bool? = nil
-
-    private var isOn: Bool {
-        optimisticIsOn ?? (vpnState == .connected || vpnState == .connecting)
-    }
-
-    private var isTransitioning: Bool {
-        optimisticIsOn != nil || vpnState == .connecting || vpnState == .disconnecting
-    }
-
-    private let trackWidth: CGFloat = 220
-    private let trackHeight: CGFloat = 112
-    private var thumbDiameter: CGFloat { trackHeight - 16 }
-    private var thumbTravel: CGFloat { (trackWidth - thumbDiameter) / 2 - 8 }
-
-    var body: some View {
-        Button(action: handleSelect) {
-            ZStack {
-                Capsule()
-                    .fill(isOn ? Color.orange : Color.white.opacity(0.22))
-                    .opacity(pulseOpacity)
-                    .frame(width: trackWidth, height: trackHeight)
-                    .animation(.easeInOut(duration: 0.3), value: isOn)
-
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: thumbDiameter, height: thumbDiameter)
-                    .offset(x: isOn ? thumbTravel : -thumbTravel)
-                    .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 4)
-                    .animation(.spring(response: 0.38, dampingFraction: 0.75), value: isOn)
+            // At launch the focus starts on the toggle (board W01). Only then: later
+            // visits come from the tab bar, and taking the focus there would stop the
+            // user from moving across the tabs. The delay lets the tab bar let go first.
+            if !Self.didFocusAtLaunch, panel == nil {
+                Self.didFocusAtLaunch = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    // The user may already have moved to another tab.
+                    guard isVisible, focus == nil else { return }
+                    focus = .toggle
+                }
             }
-            .overlay(
-                Capsule()
-                    .stroke(Color.white.opacity(isFocused ? 0.9 : 0), lineWidth: 5)
-                    .frame(width: trackWidth, height: trackHeight)
-            )
-            .shadow(
-                color: isFocused ? (isOn ? Color.orange : Color.white).opacity(0.45) : .clear,
-                radius: isFocused ? 28 : 0,
-                y: isFocused ? 8 : 0
-            )
-            .animation(.easeInOut(duration: 0.2), value: isFocused)
         }
-        .buttonStyle(TVConnectButtonStyle(isFocused: isFocused))
-        .focused($isFocused)
-        .accessibilityLabel("VPN connection")
-        .accessibilityValue(isOn ? "On" : "Off")
-        // Clear optimistic as soon as the OS confirms any state change
-        .onChange(of: vpnState) {
-            optimisticIsOn = nil
+        // Closing the sign-in screen hands focus to the tab bar; bring it back to the
+        // toggle, where the user is watching the tunnel come up.
+        .onReceive(viewModel.networkExtensionAdapter.$showBrowser.removeDuplicates().dropFirst()) { showing in
+            guard !showing, panel == nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                guard isVisible else { return }
+                focus = .toggle
+            }
         }
-        // Bounded fallback. A disconnect tap does not always move vpnState: when the
+        .onDisappear { isVisible = false }
+        // Clear the override as soon as the OS confirms any state change.
+        .onChange(of: viewModel.vpnDisplayState) { optimisticIsOn = nil }
+        // Bounded fallback. A disconnect does not always move vpnDisplayState: when the
         // extension is .connected or .connecting, updateVPNDisplayState() maps back to
-        // the same display state, so onChange never fires. That is fine while the OS
-        // reports the teardown a moment later — but if stop() is silently dropped, the
-        // override would hold the thumb in the wrong position and keep the pulse
-        // looping forever. Expire it so the UI falls back to the real state.
+        // the same state, so onChange never fires. If stop() is silently dropped the
+        // override would hold the knob in the wrong place forever — expire it.
         .task(id: optimisticIsOn) {
             guard optimisticIsOn != nil else { return }
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             optimisticIsOn = nil
         }
-        // Drive the pulse loop with a cancellable async task keyed to transitioning state
-        .task(id: isTransitioning) {
-            guard isTransitioning else {
-                withAnimation(.easeInOut(duration: 0.25)) { pulseOpacity = 1.0 }
-                return
-            }
-            while !Task.isCancelled {
-                withAnimation(.easeInOut(duration: 0.85)) { pulseOpacity = 0.45 }
-                try? await Task.sleep(nanoseconds: 850_000_000)
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeInOut(duration: 0.85)) { pulseOpacity = 1.0 }
-                try? await Task.sleep(nanoseconds: 850_000_000)
-            }
+    }
+
+    // MARK: - Left column
+
+    private var statusColumn: some View {
+        VStack(spacing: 30) {
+            Image("netbird-logo-menu")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 56)
+                .padding(.bottom, 10)
+
+            TVVPNToggleView(state: displayState, isFocused: focus == .toggle, action: toggle)
+                .focused($focus, equals: .toggle)
+
+            Text(statusTitle)
+                .font(.system(size: 48, weight: .bold))
+                .foregroundColor(displayState == .disconnected ? TVPeerPalette.textChip : TVPeerPalette.textPrimary)
+
+            Text(statusHint)
+                .font(.system(size: 29))
+                .foregroundColor(TVPeerPalette.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 72, alignment: .top)
         }
     }
 
-    private func handleSelect() {
-        buttonLogger.info("handleSelect: called, isLocked=\(isLocked), vpnState=\(String(describing: vpnState))")
-        guard !isLocked else {
-            buttonLogger.info("handleSelect: toggle is locked, returning early")
-            return
-        }
+    // MARK: - Right column
 
-        switch vpnState {
+    private var detailsColumn: some View {
+        VStack(spacing: 24) {
+            TVDeviceCard(name: fqdn.isEmpty ? (isSignedIn ? "—" : "Not signed in") : fqdn,
+                         address: isConnected && !ip.isEmpty ? ip : "—",
+                         isFocused: focus == .device) { panel = .addresses }
+                .focused($focus, equals: .device)
+
+            TVPeerStatTiles(peers: peers, isConnected: isConnected)
+
+            TVExitNodeButton(routeViewModel: routes, isFocused: focus == .exitNode) { panel = .exitNode }
+                .focused($focus, equals: .exitNode)
+        }
+        .focusSection()
+    }
+
+    // MARK: - State
+
+    private var displayState: VPNDisplayState {
+        if let optimisticIsOn { return optimisticIsOn ? .connecting : .disconnecting }
+        return viewModel.vpnDisplayState
+    }
+
+    private var isConnected: Bool { displayState == .connected }
+
+    private var statusTitle: String {
+        switch displayState {
+        case .connected: return "Connected"
+        case .connecting: return "Connecting..."
+        case .disconnecting: return "Disconnecting..."
+        case .disconnected: return "Disconnected"
+        }
+    }
+
+    private var statusHint: String {
+        switch displayState {
+        case .connected: return "Press Select to disconnect"
+        case .connecting: return "Setting up the tunnel"
+        case .disconnecting: return "Closing the tunnel"
+        case .disconnected:
+            return isSignedIn ? "Press Select to connect" : "Press Select to connect. You will sign in with your phone."
+        }
+    }
+
+    /// tvOS keeps no per-profile cache of the device name, so a saved config is what
+    /// tells a device that has signed in before from a fresh one.
+    private var isSignedIn: Bool {
+        return !viewModel.fqdn.isEmpty || !(Preferences.loadConfigFromUserDefaults() ?? "").isEmpty
+    }
+
+    /// viewModel.networkUnavailable is fed only on iOS; tvOS watches the path itself.
+    private var isOffline: Bool {
+        network.isOffline
+    }
+
+    private var fqdn: String {
+        return viewModel.fqdn
+    }
+
+    private var ip: String {
+        return viewModel.ip
+    }
+
+    private var ipv6: String {
+        return viewModel.ipv6
+    }
+
+    private var peers: PeerViewModel {
+        return viewModel.peerViewModel
+    }
+
+    private var routes: RoutesViewModel {
+        return viewModel.routeViewModel
+    }
+
+    private func toggle() {
+        buttonLogger.info("toggle: isLocked=\(viewModel.buttonLock), vpnState=\(String(describing: viewModel.vpnDisplayState))")
+        // The lock lives here rather than in .disabled(): a disabled view drops out of
+        // the focus tree, which would throw focus up into the tab bar mid-connect.
+        guard !viewModel.buttonLock else { return }
+        switch viewModel.vpnDisplayState {
         case .disconnected:
             optimisticIsOn = true
-            onConnect()
+            viewModel.connect()
         case .connected, .connecting:
             optimisticIsOn = false
-            onDisconnect()
+            viewModel.close()
         case .disconnecting:
             break
         }
     }
+
+    private func closePanel(returningTo field: Field) {
+        panel = nil
+        DispatchQueue.main.async { focus = field }
+    }
+
+    private static var didFocusAtLaunch = false
 }
 
-/// IPv4 / IPv6 readout for the tvOS connection screen: shows the v4 address inline and
-/// opens the full pair in its own screen.
-///
-/// This used to expand a panel in place, but that panel hung over whatever sat below it
-/// on a centred layout — the exit node card, and before that the stats bar it was
-/// hand-tuned to just barely clear. A separate screen removes the overlap entirely
-/// instead of trading one collision for another, and matches how the exit node list is
-/// presented on this platform.
-struct TVAddressDropdown: View {
-    let ipv4: String
-    let ipv6: String
-    @Binding var isExpanded: Bool
+/// The big pill toggle (boards W01, W05, W06). The knob rests where the tunnel is
+/// now; while it is changing the track dims and the knob carries a spinner.
+struct TVVPNToggleView: View {
+    let state: VPNDisplayState
+    let isFocused: Bool
+    let action: () -> Void
 
-    @FocusState private var isFocused: Bool
+    private static let width: CGFloat = 260
+    private static let height: CGFloat = 136
+    private static let knob: CGFloat = 116
+    private static let offGray = Color(red: 0x4A / 255, green: 0x4F / 255, blue: 0x57 / 255) // #4A4F57
+
+    private var knobOnRight: Bool { state == .connected || state == .disconnecting }
+    private var isTransitioning: Bool { state == .connecting || state == .disconnecting }
+
+    private var trackColor: Color {
+        switch state {
+        case .connected: return TVPeerPalette.connecting
+        case .connecting, .disconnecting: return TVPeerPalette.connecting.opacity(0.25)
+        case .disconnected: return Self.offGray
+        }
+    }
 
     var body: some View {
-        Button {
-            isExpanded = true
-        } label: {
-            HStack(spacing: 14) {
-                Text(ipv4.isEmpty ? "—" : ipv4)
-                    .font(.system(size: 30, weight: .medium, design: .monospaced))
-                    .foregroundColor(isFocused ? .black : TVColors.textSecondary.opacity(0.7))
+        Button(action: action) {
+            ZStack {
+                Capsule()
+                    .fill(trackColor)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(isFocused ? .black.opacity(0.6) : TVColors.textSecondary.opacity(0.7))
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: Self.knob, height: Self.knob)
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 3)
+                    .overlay {
+                        if isTransitioning { spinner }
+                    }
+                    .offset(x: knobOnRight ? (Self.width - Self.knob) / 2 - 10 : -(Self.width - Self.knob) / 2 + 10)
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 14)
-            // Card fill at rest, white fill when focused — the established
-            // treatment for rows across the tvOS screens (see TVSettingsRow).
-            .background(
-                RoundedRectangle(cornerRadius: TVLayout.cornerRadiusSmall)
-                    .fill(isFocused ? Color.white : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: TVLayout.cornerRadiusSmall)
-                    .stroke(Color.white.opacity(isFocused ? 0 : 0.08), lineWidth: 1)
-            )
-            .animation(.easeInOut(duration: 0.2), value: isFocused)
+            .frame(width: Self.width, height: Self.height)
+            .scaleEffect(isFocused ? 1.08 : 1)
+            .compositingGroup()
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 20, y: 18)
+            .animation(.spring(response: 0.38, dampingFraction: 0.75), value: knobOnRight)
+            .animation(.easeOut(duration: 0.2), value: state)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
         }
         .buttonStyle(TVSettingsButtonStyle())
-        .focused($isFocused)
-        .accessibilityLabel("IP addresses")
-        .sheet(isPresented: $isExpanded) {
-            TVAddressDetailsView(ipv4: ipv4, ipv6: ipv6)
+        .accessibilityLabel("VPN connection")
+        .accessibilityValue(state == .connected ? "On" : "Off")
+    }
+
+    private var spinner: some View {
+        TimelineView(.animation) { context in
+            let turns = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(TVPeerPalette.connecting, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .frame(width: Self.knob - 60, height: Self.knob - 60)
+                .rotationEffect(.degrees(turns * 360))
         }
     }
 }
 
-/// Full IPv4 / IPv6 readout.
-///
-/// The iOS version pairs each address with a copy-to-clipboard button; tvOS has no
-/// pasteboard and nothing to paste into, so the rows are read-only and non-focusable —
-/// the screen is dismissed with the remote's Menu button.
-struct TVAddressDetailsView: View {
-    let ipv4: String
-    let ipv6: String
+/// "This Apple TV": name and address; Select opens the address panel (board W04).
+private struct TVDeviceCard: View {
+    let name: String
+    let address: String
+    let isFocused: Bool
+    let action: () -> Void
 
     var body: some View {
-        ZStack {
-            TVGradientBackground()
-
-            VStack(alignment: .leading, spacing: 20) {
-                Text("IP addresses")
-                    .font(.system(size: 48, weight: .bold))
-                    .foregroundColor(TVColors.textPrimary)
-
-                Text("Addresses assigned to this device on the NetBird network.")
-                    .font(.system(size: 26))
-                    .foregroundColor(TVColors.textSecondary)
-                    .padding(.bottom, 10)
-
-                VStack(spacing: 0) {
-                    addressRow(label: "IPv4", value: ipv4)
-
-                    Divider()
-                        .overlay(Color.white.opacity(0.12))
-                        .padding(.horizontal, 24)
-
-                    addressRow(label: "IPv6", value: ipv6)
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: TVLayout.cornerRadiusMedium)
-                        .fill(Color.white.opacity(0.05))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: TVLayout.cornerRadiusMedium)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                        )
-                )
-
-                Spacer()
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("THIS APPLE TV")
+                    .font(.system(size: 25, weight: .semibold))
+                    .tracking(1.5)
+                    .foregroundColor(isFocused ? TVPeerPalette.subtitleOnFocus : TVPeerPalette.textSecondary)
+                Text(name)
+                    .font(.system(size: 29, design: .monospaced))
+                    .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(address)
+                    .font(.system(size: 29, design: .monospaced))
+                    .foregroundColor(isFocused ? TVPeerPalette.subtitleOnFocus : TVPeerPalette.textSecondary)
             }
-            .padding(.horizontal, TVLayout.contentPadding)
-            .padding(.vertical, 60)
+            .padding(.horizontal, 36)
+            .padding(.vertical, 30)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TVConnectionCardBackground(isFocused: isFocused))
+            .scaleEffect(isFocused ? 1.03 : 1)
+            .compositingGroup()
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
+        }
+        .buttonStyle(TVSettingsButtonStyle())
+        .accessibilityLabel("This Apple TV, \(name), \(address)")
+        .accessibilityHint("Shows IP addresses")
+    }
+}
+
+private struct TVConnectionCardBackground: View {
+    let isFocused: Bool
+
+    var body: some View {
+        TVSurface(cornerRadius: 24, isFocused: isFocused)
+    }
+}
+
+/// "12 of 18 peers connected" and "9 over P2P". Dashes while the tunnel is down,
+/// when the counts would describe a network the device isn't on.
+private struct TVPeerStatTiles: View {
+    @ObservedObject var peers: PeerViewModel
+    let isConnected: Bool
+
+    var body: some View {
+        let connected = peers.peerInfo.filter { $0.connStatus == "Connected" }
+        HStack(spacing: 24) {
+            tile(isConnected ? "\(connected.count) of \(peers.peerInfo.count)" : "—", "peers connected")
+            tile(isConnected ? "\(connected.filter { !$0.relayed }.count)" : "—", "over P2P")
         }
     }
 
-    /// Single-line row: the address is the payload, so it carries the large type
-    /// while the family label stays a quiet caption.
-    @ViewBuilder
-    private func addressRow(label: String, value: String) -> some View {
-        HStack(spacing: 18) {
-            Text(label)
-                .font(.system(size: 22, weight: .medium))
-                .foregroundColor(TVColors.textSecondary)
-
-            Spacer(minLength: 20)
-
-            Text(value.isEmpty ? "Not assigned" : value)
-                .font(.system(size: 30, weight: .medium, design: .monospaced))
-                .foregroundColor(value.isEmpty ? TVColors.textSecondary : TVColors.textPrimary)
+    private func tile(_ value: String, _ caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 57, weight: .bold))
+                .foregroundColor(TVPeerPalette.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.55)
-                .truncationMode(.middle)
+                .minimumScaleFactor(0.6)
+            Text(caption)
+                .font(.system(size: 25))
+                .foregroundColor(TVPeerPalette.textSecondary)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 18)
+        .padding(.horizontal, 36)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TVSurface(cornerRadius: 24))
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Compact stat card designed for the horizontal bottom bar.
-struct TVCompactStatCard: View {
-    let icon: String
-    let title: String
-    let value: String
-    let total: String?
+/// Exit node row; Select opens the exit node panel (board W03). It keeps its place
+/// with no exit nodes to pick, so the screen doesn't reflow as routes come and go.
+private struct TVExitNodeButton: View {
+    @ObservedObject var routeViewModel: RoutesViewModel
+    let isFocused: Bool
+    let action: () -> Void
+
+    private var isAvailable: Bool { !routeViewModel.exitNodes.isEmpty }
+    private var subtitle: String { routeViewModel.selectedExitNode?.name ?? "None" }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 26))
-                .foregroundColor(.accentColor)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundColor(TVColors.textSecondary)
-
-                if let total = total {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(value)
-                            .font(.system(size: 30, weight: .bold))
-                            .foregroundColor(TVColors.textPrimary)
-                        Text("/ \(total)")
-                            .font(.system(size: 22))
-                            .foregroundColor(TVColors.textSecondary)
-                    }
-                } else {
-                    Text(value)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(TVColors.textPrimary)
+        Button(action: action) {
+            HStack(spacing: 24) {
+                Image(systemName: "signpost.right")
+                    .font(.system(size: 40))
+                    .foregroundColor(TVPeerPalette.connecting)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Exit node")
+                        .font(.system(size: 29, weight: .semibold))
+                        .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textPrimary)
+                    Text(subtitle)
+                        .font(.system(size: 25))
+                        .foregroundColor(isFocused ? TVPeerPalette.subtitleOnFocus : TVPeerPalette.textSecondary)
+                        .lineLimit(1)
                 }
+                Spacer(minLength: 12)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 27, weight: .semibold))
+                    .foregroundColor(isFocused ? TVPeerPalette.textOnFocus : TVPeerPalette.textSecondary)
+                    .opacity(isAvailable ? 1 : 0)
             }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 28)
+            .background(TVConnectionCardBackground(isFocused: isFocused))
+            .scaleEffect(isFocused ? 1.03 : 1)
+            .compositingGroup()
+            .shadow(color: .black.opacity(isFocused ? 0.55 : 0), radius: 17, y: 16)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
         }
+        .buttonStyle(TVSettingsButtonStyle())
+        // Nothing to choose from: keep the row on screen but out of the focus path.
+        .disabled(!isAvailable)
+        .accessibilityLabel("Exit node")
+        .accessibilityValue(subtitle)
     }
 }
+
+/// Shown while the device has no network (board W08).
+private struct TVNetworkIssuesBanner: View {
+    var body: some View {
+        HStack(spacing: 18) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 32))
+                .foregroundColor(TVPeerPalette.connecting)
+            (Text("Network Issues. ").bold()
+                + Text("You’re currently offline. The tunnel will reconnect once your network is stable."))
+                .font(.system(size: 29))
+                .foregroundColor(TVPeerPalette.textPrimary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 30)
+        .padding(.vertical, 22)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(TVPeerPalette.connecting.opacity(0.16))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(TVPeerPalette.connecting, lineWidth: 2))
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
 
 struct TVMainView_Previews: PreviewProvider {
     static var previews: some View {
@@ -605,5 +641,24 @@ struct TVMainView_Previews: PreviewProvider {
     }
 }
 
-#endif
+/// Whether this Apple TV has a network path at all, for the Network Issues banner.
+final class TVNetworkMonitor: ObservableObject {
+    @Published private(set) var isOffline = false
+    private let monitor = NWPathMonitor()
 
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let offline = path.status != .satisfied
+            DispatchQueue.main.async {
+                if self?.isOffline != offline { self?.isOffline = offline }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "io.netbird.tv.networkMonitor"))
+    }
+
+    deinit {
+        monitor.cancel()
+    }
+}
+
+#endif

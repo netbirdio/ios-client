@@ -328,8 +328,12 @@ struct NetBirdApp: App {
 
     private var loadingView: some View {
         ZStack {
+            #if os(tvOS)
+            TVScreenBackground()
+            #else
             Color("BgPrimary")
                 .ignoresSafeArea()
+            #endif
             Image("netbird-logo-menu")
                 .resizable()
                 .scaledToFit()

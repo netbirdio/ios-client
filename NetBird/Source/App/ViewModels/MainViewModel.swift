@@ -558,14 +558,18 @@ class ViewModel: ObservableObject {
     /// is still in force just has the system bring it back, which reads as a failed
     /// disconnect. If the manager refuses the change, the tunnel is left up rather than
     /// dropped into an immediate reconnect.
-    func closeWithOnDemandDisabled() {
+    /// `completion` runs on the main queue once the disarm is settled: true when the
+    /// disconnect was started, false when the tunnel stays up.
+    func closeWithOnDemandDisabled(completion: ((Bool) -> Void)? = nil) {
         setConnectOnDemand(isEnabled: false) { [weak self] inForce in
             guard inForce else {
                 AppLogger.shared.log("closeWithOnDemandDisabled: On Demand still armed, keeping the tunnel up")
+                DispatchQueue.main.async { completion?(false) }
                 return
             }
             DispatchQueue.main.async {
                 self?.performClose()
+                completion?(true)
             }
         }
     }
@@ -724,7 +728,7 @@ class ViewModel: ObservableObject {
 
                 let sortedPeerInfo = details.peerInfo.sorted { $0.ip < $1.ip }
                 if sortedPeerInfo.count != self.peerViewModel.peerInfo.count || !sortedPeerInfo.elementsEqual(self.peerViewModel.peerInfo, by: { a, b in
-                    a.ip == b.ip && a.connStatus == b.connStatus && a.relayed == b.relayed && a.direct == b.direct && a.connStatusUpdate == b.connStatusUpdate && a.routes.count == b.routes.count
+                    a.ip == b.ip && a.connStatus == b.connStatus && a.relayed == b.relayed && a.direct == b.direct && a.connStatusUpdate == b.connStatusUpdate && a.lastWireguardHandshake == b.lastWireguardHandshake && a.rosenpassEnabled == b.rosenpassEnabled && a.routes.count == b.routes.count
                 }) {
                     print("Setting new peer info: \(sortedPeerInfo.count) Peers")
                     self.peerViewModel.peerInfo = sortedPeerInfo

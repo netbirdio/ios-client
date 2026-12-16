@@ -2,11 +2,9 @@
 //  TVAuthView.swift
 //  NetBird
 //
-//  Authentication view for tvOS.
-//  Since Safari isn't available on Apple TV, we show users
-//  a QR code and device code to enter on another device (phone/computer).
-//
-//  This is the "device code flow" pattern used by Netflix, YouTube, etc.
+//  Sign-in screen for tvOS (boards V02, V03).
+//  Apple TV has no browser, so the user scans a QR code or opens the
+//  verification address on another device and confirms the device code there.
 //
 
 import SwiftUI
@@ -14,287 +12,283 @@ import CoreImage.CIFilterBuiltins
 
 #if os(tvOS)
 
-/// Displays authentication instructions for tvOS users.
-/// Users scan a QR code or visit a URL on their phone/computer to complete sign-in.
 struct TVAuthView: View {
-    /// The URL users should visit to authenticate
+    /// The URL users should visit to authenticate.
     let loginURL: String
 
-    /// The user code to display (from device auth flow)
-    /// If nil, will try to extract from URL
+    /// The user code from the device auth flow. If nil, it is read from the URL.
     var userCode: String?
 
-    /// Whether authentication is in progress
     @Binding var isPresented: Bool
 
-    /// Called when user cancels authentication
+    /// Called when the user cancels sign-in.
     var onCancel: (() -> Void)?
 
-    /// Called when authentication completes (detected via polling)
+    /// Called when authentication completes (detected via polling).
     var onComplete: (() -> Void)?
 
-    /// Called when authentication fails (e.g., device code expires, server rejects)
+    /// Called when authentication fails (e.g. the device code expired).
     var onError: ((String) -> Void)?
 
-    /// Reference to fetch login diagnostics (async - calls completion with diagnostics, or nil on IPC failure)
+    /// Leaves sign-in for the Change Server screen.
+    var onChangeServer: (() -> Void)?
+
+    /// Fetches login diagnostics; the completion gets nil on IPC failure.
     var checkLoginDiagnostics: (@escaping (LoginDiagnostics?) -> Void) -> Void
 
-    /// Polling timer to check if login completed
+    private enum Phase: Equatable {
+        case waiting
+        case expired
+        case failed(String)
+    }
+
+    private enum Action: Hashable { case changeServer, cancel }
+
     @State private var pollTimer: Timer?
-
-    /// QR code image generated from login URL
     @State private var qrCodeImage: UIImage?
-
-    /// Error message to display if authentication fails
-    @State private var errorMessage: String?
+    @State private var phase: Phase = .waiting
+    @FocusState private var focused: Action?
 
     var body: some View {
         ZStack {
-            // Dark overlay background
-            Color.black.opacity(0.9)
-                .ignoresSafeArea()
+            TVScreenBackground()
 
-            HStack(spacing: 80) {
-                // Left Side - QR Code
-                VStack(spacing: 30) {
-                    Text("Scan to Sign In")
-                        .font(.system(size: 36, weight: .bold))
-                        .foregroundColor(.white)
-
-                    // QR Code
-                    if let qrImage = qrCodeImage {
-                        Image(uiImage: qrImage)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 280, height: 280)
-                            .background(Color.white)
-                            .cornerRadius(16)
-                    } else {
-                        // Placeholder while generating
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.white)
-                            .frame(width: 280, height: 280)
-                            .overlay(
-                                ProgressView()
-                                    .scaleEffect(2)
-                            )
-                    }
-
-                    Text("Scan with your phone camera")
-                        .font(.system(size: 24))
-                        .foregroundColor(.gray)
-                }
-                .padding(50)
-                .background(
-                    RoundedRectangle(cornerRadius: 24)
-                        .fill(Color.white.opacity(0.05))
-                )
-
-                // Divider
-                Rectangle()
-                    .fill(Color.white.opacity(0.2))
-                    .frame(width: 2, height: 600)
-
-                // Right Side - Device Code
-                VStack(spacing: 40) {
-                    // App logo
-                    Image("netbird-logo-menu")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 200)
-
-                    // Device code display
-                    if let code = displayUserCode {
-                        VStack(spacing: 20) {
-                            Text("Device code:")
-                                .font(.system(size: 28))
-                                .foregroundColor(.gray)
-
-                            Text(code)
-                                .font(.system(size: 64, weight: .bold, design: .monospaced))
-                                .foregroundColor(.white)
-                                .tracking(6)
-                                .padding(.horizontal, 40)
-                                .padding(.vertical, 20)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .fill(Color.accentColor.opacity(0.2))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 16)
-                                                .stroke(Color.accentColor, lineWidth: 2)
-                                        )
-                                )
-                        }
-                    }
-
-                    // Error message or loading indicator
-                    if let error = errorMessage {
-                        VStack(spacing: 15) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 36))
-                                .foregroundColor(.orange)
-
-                            Text(error)
-                                .font(.system(size: 20))
-                                .foregroundColor(.orange)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: 400)
-                        }
-                        .padding(20)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.orange.opacity(0.1))
-                        )
-                        .padding(.top, 20)
-                    } else {
-                        HStack(spacing: 15) {
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                .scaleEffect(1.2)
-
-                            Text("Waiting for sign-in...")
-                                .font(.system(size: 22))
-                                .foregroundColor(.gray)
-                        }
-                        .padding(.top, 20)
-                    }
-
-                    // Cancel button
-                    Button(action: {
-                        pollTimer?.invalidate()
-                        pollTimer = nil
-                        onCancel?()
-                        isPresented = false
-                    }) {
-                        Text("Cancel")
-                            .font(.system(size: 22))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 50)
-                            .padding(.vertical, 14)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(Color.white.opacity(0.3), lineWidth: 2)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(50)
-                .background(
-                    RoundedRectangle(cornerRadius: 24)
-                        .fill(Color.white.opacity(0.05))
-                )
+            HStack(alignment: .center, spacing: 100) {
+                instructions
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                codePanel
+                    .frame(maxWidth: .infinity)
             }
-            .padding(60)
+            .padding(.horizontal, 140)
+            .padding(.vertical, 60)
         }
         .onAppear {
             generateQRCode()
-            startPollingForCompletion()
+            if phase == .waiting { startPollingForCompletion() }
+            focused = .cancel
         }
-        .onDisappear {
-            pollTimer?.invalidate()
-            pollTimer = nil
+        .defaultFocus($focused, .cancel)
+        .onDisappear(perform: stopPolling)
+        .onChange(of: phase) { _, newPhase in
+            if newPhase != .waiting { focused = .cancel }
+        }
+        .onExitCommand(perform: cancel)
+    }
+
+    // MARK: - Left column
+
+    private var instructions: some View {
+        VStack(alignment: .leading, spacing: 34) {
+            Image("netbird-logo-menu")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 52)
+
+            Text("Scan to Sign In")
+                .font(.system(size: 57, weight: .bold))
+                .foregroundColor(TVPeerPalette.textPrimary)
+
+            VStack(alignment: .leading, spacing: 18) {
+                step(1, "Scan with your phone camera.")
+                step(2, "Sign in to your NetBird account.")
+                step(3, "Check that the device code matches.")
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Or open on any device")
+                    .font(.system(size: 25))
+                    .foregroundColor(TVPeerPalette.textSecondary)
+                Text(verificationAddress)
+                    .font(.system(size: 33, design: .monospaced))
+                    .foregroundColor(TVPeerPalette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+
+            HStack(spacing: 20) {
+                button("Change server", .changeServer) {
+                    stopPolling()
+                    onChangeServer?()
+                }
+                button("Cancel", .cancel, action: cancel)
+            }
+            .focusSection()
         }
     }
 
-    // Computed Properties
-
-    /// The user code to display - prefers passed-in userCode, falls back to URL extraction
-    private var displayUserCode: String? {
-        if let code = userCode, !code.isEmpty {
-            return code
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text("\(number).")
+                .monospacedDigit()
+            Text(text)
         }
+        .font(.system(size: 29))
+        .foregroundColor(TVPeerPalette.textChip)
+    }
+
+    private func button(_ title: String, _ action: Action, action perform: @escaping () -> Void) -> some View {
+        TVDialogButton(title: title, isFocused: focused == action, action: perform)
+            .fixedSize()
+            .focused($focused, equals: action)
+    }
+
+    // MARK: - Right column
+
+    private var codePanel: some View {
+        VStack(spacing: 30) {
+            ZStack {
+                qrCode
+                    .opacity(phase == .waiting ? 1 : 0.25)
+
+                if phase != .waiting {
+                    Text(expiredOverlayText)
+                        .font(.system(size: 33, weight: .semibold))
+                        .foregroundColor(TVPeerPalette.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .padding(40)
+                        .frame(width: 480, height: 480)
+                        .background(
+                            RoundedRectangle(cornerRadius: 28)
+                                .fill(TVPeerPalette.background.opacity(0.82))
+                        )
+                }
+            }
+
+            if let code = displayUserCode {
+                HStack(alignment: .firstTextBaseline, spacing: 18) {
+                    Text("Device code:")
+                        .font(.system(size: 25))
+                        .foregroundColor(TVPeerPalette.textSecondary)
+                    Text(code)
+                        .font(.system(size: 57, design: .monospaced))
+                        .tracking(7)
+                        .foregroundColor(TVPeerPalette.textPrimary)
+                }
+                .opacity(phase == .waiting ? 1 : 0.25)
+            }
+
+            status
+                .frame(width: 480)
+        }
+    }
+
+    private var qrCode: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 29)
+                .fill(Color.white)
+            if let qrImage = qrCodeImage {
+                Image(uiImage: qrImage)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(29)
+            } else {
+                ProgressView().tint(TVPeerPalette.background)
+            }
+        }
+        .frame(width: 480, height: 480)
+        .accessibilityLabel("Sign-in QR code")
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch phase {
+        case .waiting:
+            HStack(spacing: 16) {
+                ProgressView().tint(TVPeerPalette.textSecondary)
+                statusText("Waiting for sign-in...")
+            }
+        case .expired:
+            statusText("The code is no longer valid")
+        case .failed(let message):
+            Text(message)
+                .font(.system(size: 25))
+                .foregroundColor(TVSettingsPalette.error)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func statusText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 25))
+            .foregroundColor(TVPeerPalette.textSecondary)
+    }
+
+    private var expiredOverlayText: String {
+        switch phase {
+        case .expired: return "Code expired.\nCancel and connect again."
+        default: return "Sign-in failed.\nCancel and connect again."
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// The address to type by hand: the verification URL without its scheme and query.
+    private var verificationAddress: String {
+        guard let components = URLComponents(string: loginURL), let host = components.host else {
+            return loginURL
+        }
+        let path = components.path == "/" ? "" : components.path
+        return host + path
+    }
+
+    private var displayUserCode: String? {
+        if let code = userCode, !code.isEmpty { return code }
         return extractUserCode(from: loginURL)
     }
 
-    // Helper Functions
+    private func cancel() {
+        stopPolling()
+        onCancel?()
+        isPresented = false
+    }
 
-    /// Generates a QR code image from the login URL
+    private func stopPolling() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+    }
+
     private func generateQRCode() {
-        let context = CIContext()
         let filter = CIFilter.qrCodeGenerator()
-
         filter.message = Data(loginURL.utf8)
         filter.correctionLevel = "M"
-
         guard let outputImage = filter.outputImage else { return }
-
-        // Scale up the QR code for better visibility
-        let scale = 10.0
-        let transform = CGAffineTransform(scaleX: scale, y: scale)
-        let scaledImage = outputImage.transformed(by: transform)
-
-        if let cgImage = context.createCGImage(scaledImage, from: scaledImage.extent) {
+        let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        if let cgImage = CIContext().createCGImage(scaled, from: scaled.extent) {
             qrCodeImage = UIImage(cgImage: cgImage)
         }
     }
 
-    /// Extracts the user code from the URL (typically shown to users)
+    /// Reads `user_code` (or, failing that, `code`) from the verification URL.
     private func extractUserCode(from url: String) -> String? {
-        guard let urlObj = URL(string: url),
-              let components = URLComponents(url: urlObj, resolvingAgainstBaseURL: false),
-              let queryItems = components.queryItems else {
-            return nil
-        }
-
-        // Look for user_code first (the human-readable code)
-        // Then fall back to code parameter
-        for item in queryItems {
-            let name = item.name.lowercased()
-            if name == "user_code" {
-                return item.value
-            }
-        }
-
-        // Fallback to generic code parameter
-        for item in queryItems {
-            let name = item.name.lowercased()
-            if name == "code" {
-                return item.value
-            }
-        }
-
-        return nil
+        guard let items = URLComponents(string: url)?.queryItems else { return nil }
+        return items.first { $0.name.lowercased() == "user_code" }?.value
+            ?? items.first { $0.name.lowercased() == "code" }?.value
     }
 
-    /// Starts polling to check if authentication completed
+    private static func phase(for error: String) -> Phase {
+        error.lowercased().contains("expired") ? .expired : .failed(error)
+    }
+
+    /// Polls the extension every 2 seconds until sign-in completes or fails.
     private func startPollingForCompletion() {
-        #if DEBUG
-        print("TVAuthView: Starting polling for login completion")
-        #endif
         pollTimer?.invalidate()
 
-        // Capture the closures and bindings we need
-        // SwiftUI structs are value types, so we capture these by value
         let checkDiagnostics = self.checkLoginDiagnostics
         let onCompleteHandler = self.onComplete
         let onErrorHandler = self.onError
 
-        // Schedule timer on main run loop to ensure it fires
         let timer = Timer(timeInterval: 2.0, repeats: true) { timer in
-            #if DEBUG
-            print("TVAuthView: Poll tick - checking login status via extension IPC...")
-            #endif
-
             checkDiagnostics { diag in
                 DispatchQueue.main.async {
-                    // nil means transient IPC failure - try again on the next tick
-                    guard let diag = diag else { return }
-
+                    // nil means a transient IPC failure: try again on the next tick.
+                    guard let diag = diag, timer.isValid else { return }
                     if let errorMsg = diag.friendlyError {
-                        guard timer.isValid else { return }
-                        #if DEBUG
-                        print("TVAuthView: Login error detected: \(errorMsg)")
-                        #endif
-                        self.errorMessage = errorMsg
                         timer.invalidate()
                         self.pollTimer = nil
+                        self.phase = TVAuthView.phase(for: errorMsg)
                         onErrorHandler?(errorMsg)
                     } else if diag.isComplete {
-                        guard timer.isValid else { return }
-                        #if DEBUG
-                        print("TVAuthView: Login detected as complete, dismissing auth view")
-                        #endif
                         timer.invalidate()
                         self.pollTimer = nil
                         onCompleteHandler?()
@@ -305,49 +299,24 @@ struct TVAuthView: View {
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
 
-        // Fire immediately once to check current status
-        #if DEBUG
-        print("TVAuthView: Performing initial login check...")
-        #endif
+        // Check once right away: the login may already be done.
         checkDiagnostics { diag in
             DispatchQueue.main.async {
-                let isComplete = diag?.isComplete ?? false
-                #if DEBUG
-                print("TVAuthView: Initial check - login complete = \(isComplete)")
-                #endif
-                if isComplete {
-                    guard timer.isValid else { return }
-                    #if DEBUG
-                    print("TVAuthView: Login already complete, dismissing auth view")
-                    #endif
-                    timer.invalidate()
-                    self.pollTimer = nil
-                    onCompleteHandler?()
-                }
+                guard diag?.isComplete == true, timer.isValid else { return }
+                timer.invalidate()
+                self.pollTimer = nil
+                onCompleteHandler?()
             }
         }
     }
-
 }
 
-/// Preview provider for development
 struct TVAuthView_Previews: PreviewProvider {
     static var previews: some View {
         TVAuthView(
             loginURL: "https://app.netbird.io/device?user_code=ABCD-1234",
             isPresented: .constant(true),
-            checkLoginDiagnostics: { completion in
-                // Preview always returns not-logged-in diagnostics
-                completion(LoginDiagnostics(
-                    isComplete: false,
-                    isExecuting: false,
-                    loginRequired: true,
-                    configExists: false,
-                    stateExists: false,
-                    lastResult: "",
-                    lastError: ""
-                ))
-            }
+            checkLoginDiagnostics: { completion in completion(nil) }
         )
     }
 }
