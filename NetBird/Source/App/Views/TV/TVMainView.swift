@@ -26,6 +26,9 @@ struct TVMainView: View {
     @EnvironmentObject var viewModel: ViewModel
 
     @State private var selectedTab = 0
+    /// Change Server was chosen on the sign-in screen and waits for the tunnel to go
+    /// down, which can include an On Demand confirmation of any length.
+    @State private var changeServerPending = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -72,6 +75,18 @@ struct TVMainView: View {
                 .allowsHitTesting(false)
         }
         .environmentObject(viewModel)
+        .onChange(of: viewModel.extensionState) { openChangeServerIfReady() }
+        .onChange(of: viewModel.showOnDemandDisconnectAlert) { _, showing in
+            guard !showing, changeServerPending else { return }
+            // "Turn Off & Disconnect" goes on to stop the tunnel; Cancel leaves it up.
+            // Give the confirmed path time to start before dropping the request.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                if changeServerPending, viewModel.extensionState != .disconnected,
+                   !viewModel.disconnectPressed {
+                    changeServerPending = false
+                }
+            }
+        }
         // Server configuration sheet (change server)
         .fullScreenCover(isPresented: $viewModel.navigateToServerView) {
             TVServerView(isPresented: $viewModel.navigateToServerView)
@@ -126,18 +141,8 @@ struct TVMainView: View {
                     },
                     onChangeServer: {
                         cancelLogin()
-                        // Open Change Server only once the parked login is gone, so it can't
-                        // finish against the old server. The wait also lets this cover leave:
-                        // one full-screen cover has to go before the next arrives.
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 700_000_000)
-                            for _ in 0..<40 where viewModel.extensionState != .disconnected {
-                                try? await Task.sleep(nanoseconds: 250_000_000)
-                            }
-                            // Still up: the On Demand confirmation is waiting for the user.
-                            guard viewModel.extensionState == .disconnected else { return }
-                            viewModel.navigateToServerView = true
-                        }
+                        changeServerPending = true
+                        openChangeServerIfReady()
                     },
                     checkLoginDiagnostics: { completion in
                         viewModel.networkExtensionAdapter.checkLoginDiagnostics { diagnostics in
@@ -152,6 +157,18 @@ struct TVMainView: View {
                     }
                 )
             }
+        }
+    }
+
+    /// Opens Change Server once the tunnel is down, so the cancelled login can't finish
+    /// against the old server, and never over the On Demand confirmation.
+    private func openChangeServerIfReady() {
+        guard changeServerPending, viewModel.extensionState == .disconnected,
+              !viewModel.showOnDemandDisconnectAlert else { return }
+        changeServerPending = false
+        // One full-screen cover has to finish leaving before the next arrives.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            viewModel.navigateToServerView = true
         }
     }
 

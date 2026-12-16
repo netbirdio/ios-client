@@ -469,7 +469,10 @@ struct TVPeerDetailPanel: View {
                 field("Connection", connectionType)
                 field("IP Address", peer.ip, mono: true)
                 field("Latency", latency)
-                field("Last handshake", lastHandshake)
+                // Re-read every second: the age moves on even when no poll changes the peer.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    field("Last handshake", lastHandshake)
+                }
                 field("Quantum resistance", quantumResistance)
                 field("Routes", routes, mono: true)
             }
