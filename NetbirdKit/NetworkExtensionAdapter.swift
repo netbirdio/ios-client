@@ -152,6 +152,9 @@ public class NetworkExtensionAdapter: ObservableObject {
     @MainActor
     func start() async {
         logger.info("start: ENTRY - beginning VPN start sequence")
+        // Taken before the first suspension, so a disconnect at any point from here on
+        // cancels this attempt.
+        let attemptID = connectAttempt.begin()
         do {
             logger.info("start: calling configureManager()...")
             try await configureManager()
@@ -162,7 +165,7 @@ public class NetworkExtensionAdapter: ObservableObject {
             // process may not be running yet when start() is called.
             restoreConfigIfMissing()
             #endif
-            await loginIfRequired()
+            await loginIfRequired(attemptID: attemptID)
             logger.info("start: loginIfRequired() completed")
         } catch {
             logger.error("start: CAUGHT ERROR - \(error.localizedDescription)")
@@ -306,8 +309,21 @@ public class NetworkExtensionAdapter: ObservableObject {
 
 
     public func loginIfRequired() async {
+        await loginIfRequired(attemptID: connectAttempt.begin())
+    }
+
+    /// False once stop() ran after the attempt began; logs where the attempt was dropped.
+    private func isCurrentAttempt(_ attemptID: UInt, _ step: String) -> Bool {
+        guard connectAttempt.isActive(attemptID) else {
+            logger.info("loginIfRequired: disconnected \(step), not continuing the connect")
+            return false
+        }
+        return true
+    }
+
+    private func loginIfRequired(attemptID: UInt) async {
         logger.info("loginIfRequired: starting...")
-        let attemptID = connectAttempt.begin()
+        guard isCurrentAttempt(attemptID, "before the login check") else { return }
 
         #if os(tvOS)
         // On tvOS, try to initialize config from the main app first.
@@ -324,10 +340,7 @@ public class NetworkExtensionAdapter: ObservableObject {
             self.isLoginRequired()
         }.value
         logger.info("loginIfRequired: isLoginRequired() returned \(needsLogin)")
-        guard connectAttempt.isActive(attemptID) else {
-            logger.info("loginIfRequired: disconnected while the login check ran, not starting")
-            return
-        }
+        guard isCurrentAttempt(attemptID, "while the login check ran") else { return }
 
         if needsLogin {
             logger.info("loginIfRequired: login required, calling performLogin()")
@@ -346,6 +359,7 @@ public class NetworkExtensionAdapter: ObservableObject {
                 if case .failed(let error) = result {
                     logger.error("loginIfRequired: could not disarm On Demand: \(error?.localizedDescription ?? "unknown error")")
                 }
+                guard isCurrentAttempt(attemptID, "while On Demand was disarmed") else { return }
             }
             #endif
 
