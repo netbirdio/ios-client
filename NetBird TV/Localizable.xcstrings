@@ -57,6 +57,9 @@
     "Change Server?" : {
 
     },
+    "Close and reopen NetBird to use the new language." : {
+
+    },
     "Configure the management server for your NetBird connection" : {
 
     },
@@ -105,6 +108,9 @@
     "Disconnecting..." : {
 
     },
+    "Display Language" : {
+
+    },
     "Do Nothing" : {
 
     },
@@ -130,6 +136,9 @@
 
     },
     "Force all connections through relay servers" : {
+
+    },
+    "General" : {
 
     },
     "Hostname" : {
@@ -316,6 +325,9 @@
 
     },
     "Switch to a different NetBird server" : {
+
+    },
+    "System default" : {
 
     },
     "The server for this device is set by your organization." : {

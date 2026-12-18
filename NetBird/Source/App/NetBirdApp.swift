@@ -160,6 +160,7 @@ struct NetBirdApp: App {
     init() {
         // Must run before any Go SDK call so a Go panic during startup is captured too.
         GoCrashCapture.redirect()
+        _ = AppLanguageStore.shared
         // Configure Firebase on main thread as required by Firebase
         #if os(tvOS)
         configureFirebaseIfNeeded()
