@@ -25,6 +25,8 @@ struct iOSFilesView: View {
     @State private var previewURLs: FilePreviewRequest? = nil
     @State private var confirmAction: FilesConfirmAction? = nil
     @State private var textTransfer: FileDropTransferInfo? = nil
+    @State private var resendPreset: FileSendPreset? = nil
+    @State private var resendError: String? = nil
 
     var body: some View {
         content
@@ -53,6 +55,18 @@ struct iOSFilesView: View {
             }
             .sheet(item: $textTransfer) { transfer in
                 FileDropTextView(transfer: transfer)
+            }
+            .sheet(item: $resendPreset) { preset in
+                FileSendView(filesVM: filesVM, presetPeer: preset.peer)
+                    .environmentObject(viewModel)
+            }
+            .alert("Send again failed", isPresented: Binding(
+                get: { resendError != nil },
+                set: { if !$0 { resendError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(resendError ?? "")
             }
             .sheet(isPresented: Binding(
                 get: { shareItems != nil },
@@ -145,6 +159,15 @@ struct iOSFilesView: View {
             .contentShape(Rectangle())
             .onTapGesture { tap(transfer) }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                if canSendAgain(transfer) {
+                    Button {
+                        sendAgain(transfer)
+                    } label: {
+                        Label("Send again", systemImage: "arrow.clockwise")
+                    }
+                    .tint(.orange)
+                }
+
                 if transfer.isText && !transfer.text.isEmpty {
                     Button {
                         copy(transfer)
@@ -174,6 +197,14 @@ struct iOSFilesView: View {
 
     @ViewBuilder
     private func rowActions(for transfer: FileDropTransferInfo) -> some View {
+        if canSendAgain(transfer) {
+            Button {
+                sendAgain(transfer)
+            } label: {
+                Label("Send again", systemImage: "arrow.clockwise")
+            }
+        }
+
         if transfer.isText && !transfer.text.isEmpty {
             Button {
                 copy(transfer)
@@ -236,6 +267,46 @@ struct iOSFilesView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
+    private func canSendAgain(_ transfer: FileDropTransferInfo) -> Bool {
+        guard transfer.outgoing else { return false }
+        switch transfer.transferState {
+        case .declined, .expired, .cancelled, .failed:
+            return !transfer.isText || !transfer.text.isEmpty
+        default:
+            return false
+        }
+    }
+
+    /// A text goes again as it was. Files were staged in the outbox only for
+    /// the first send, so they are picked again with the peer filled in.
+    private func sendAgain(_ transfer: FileDropTransferInfo) {
+        guard transfer.isText else {
+            resendPreset = FileSendPreset(peer: transfer.peerName)
+            return
+        }
+        guard let peer = viewModel.peerViewModel.peerInfo.first(where: {
+            $0.pubKey == transfer.peerKey && !$0.ip.isEmpty
+        }) else {
+            resendError = NSLocalizedString("file_drop_peer_unavailable",
+                                            value: "Peer not available", comment: "")
+            return
+        }
+        let request = FileDropSendRequest(peerKey: transfer.peerKey,
+                                          peerName: transfer.peerName,
+                                          peerIP: peer.ip,
+                                          text: transfer.text,
+                                          secret: transfer.secret,
+                                          files: [])
+        filesVM.send(request) { result in
+            switch result {
+            case .success:
+                filesVM.refresh()
+            case .failure(let error):
+                resendError = error.localizedDescription
+            }
+        }
+    }
+
     private func answer(_ offer: FileDropTransferInfo, accept: Bool) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if accept {
@@ -272,6 +343,12 @@ enum FilesConfirmAction: Identifiable {
             return "Remove this transfer from the list?"
         }
     }
+}
+
+/// Opens the send sheet for a peer, when files have to be picked again.
+struct FileSendPreset: Identifiable {
+    let id = UUID()
+    let peer: String
 }
 
 /// A preview is addressed by the transfer it came from, so reopening the same
