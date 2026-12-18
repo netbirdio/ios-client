@@ -24,9 +24,7 @@ struct iOSFilesView: View {
     @State private var shareItems: [Any]? = nil
     @State private var previewURLs: FilePreviewRequest? = nil
     @State private var confirmAction: FilesConfirmAction? = nil
-    /// Secret texts the user unmasked. Kept for the life of the view only, so
-    /// a secret is masked again whenever the tab comes back.
-    @State private var revealed: Set<String> = []
+    @State private var textTransfer: FileDropTransferInfo? = nil
 
     var body: some View {
         content
@@ -52,6 +50,9 @@ struct iOSFilesView: View {
             }
             .sheet(item: $previewURLs) { request in
                 FilePreviewView(urls: request.urls)
+            }
+            .sheet(item: $textTransfer) { transfer in
+                FileDropTextView(transfer: transfer)
             }
             .sheet(isPresented: Binding(
                 get: { shareItems != nil },
@@ -140,7 +141,7 @@ struct iOSFilesView: View {
     /// discovery rather than being the only way in.
     @ViewBuilder
     private func row(for transfer: FileDropTransferInfo) -> some View {
-        FileTransferRow(transfer: transfer, revealed: revealed.contains(transfer.id))
+        FileTransferRow(transfer: transfer)
             .contentShape(Rectangle())
             .onTapGesture { tap(transfer) }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -212,17 +213,13 @@ struct iOSFilesView: View {
 
     // MARK: - Actions
 
-    /// A secret text has nothing to open, so a tap unmasks or masks it instead.
+    /// A text opens in full, which the one-line row title cannot show.
     private func tap(_ transfer: FileDropTransferInfo) {
-        guard transfer.isText, transfer.secret, !transfer.text.isEmpty else {
+        guard transfer.isText, !transfer.text.isEmpty else {
             open(transfer)
             return
         }
-        if revealed.contains(transfer.id) {
-            revealed.remove(transfer.id)
-        } else {
-            revealed.insert(transfer.id)
-        }
+        textTransfer = transfer
     }
 
     private func open(_ transfer: FileDropTransferInfo) {
@@ -314,9 +311,60 @@ struct FileOfferRow: View {
     }
 }
 
+/// A text transfer in full. A secret one opens masked and is shown only on
+/// request, as on the desktop.
+struct FileDropTextView: View {
+    let transfer: FileDropTransferInfo
+    @Environment(\.dismiss) private var dismiss
+    @State private var shown = false
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(FileDropFormat.peerLine(for: transfer))
+                        .font(.footnote)
+                        .foregroundColor(Color("TextSecondary"))
+
+                    if transfer.secret && !shown {
+                        Text(verbatim: "••••••••••••")
+                            .font(.body)
+                            .foregroundColor(Color("TextPrimary"))
+                    } else {
+                        Text(verbatim: transfer.text)
+                            .font(.body)
+                            .foregroundColor(Color("TextPrimary"))
+                            .textSelection(.enabled)
+                    }
+
+                    if transfer.secret {
+                        Button(shown ? "Hide" : "Show") {
+                            shown.toggle()
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .navigationTitle(transfer.secret ? "Secret text" : "Text")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Copy") {
+                        UIPasteboard.general.string = transfer.text
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct FileTransferRow: View {
     let transfer: FileDropTransferInfo
-    var revealed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -329,7 +377,7 @@ struct FileTransferRow: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(FileDropFormat.title(for: transfer, revealed: revealed))
+                    Text(FileDropFormat.title(for: transfer))
                         .font(.subheadline)
                         .foregroundColor(Color("TextPrimary"))
                         .lineLimit(1)
@@ -371,15 +419,15 @@ struct FileTransferRow: View {
 
 enum FileDropFormat {
 
-    /// A secret text reads as a placeholder until revealed; files read as
-    /// their top-level names, as on the desktop.
-    static func title(for transfer: FileDropTransferInfo, revealed: Bool = false) -> String {
+    /// A secret text reads as a placeholder; files read as their top-level
+    /// names, as on the desktop.
+    static func title(for transfer: FileDropTransferInfo) -> String {
         if transfer.isText {
             if transfer.isSecretGone {
                 return NSLocalizedString("file_drop_secret_unavailable",
                                          value: "Secret text, no longer available", comment: "")
             }
-            if transfer.secret && !revealed {
+            if transfer.secret {
                 return NSLocalizedString("file_drop_secret_title", value: "Secret text", comment: "")
             }
             let text = transfer.text.trimmingCharacters(in: .whitespacesAndNewlines)
