@@ -1016,6 +1016,16 @@
 			knownRegions = (
 				en,
 				Base,
+				de,
+				es,
+				fr,
+				hu,
+				it,
+				ja,
+				pt,
+				ru,
+				uk,
+				"zh-Hans",
 			);
 			mainGroup = 50A8910E2A792A15007C48FC;
 			packageReferences = (
