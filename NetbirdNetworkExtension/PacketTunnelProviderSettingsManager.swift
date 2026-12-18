@@ -81,6 +81,11 @@ class PacketTunnelProviderSettingsManager {
     /// A normal apply completes within a second; a completion that has not arrived by now
     /// is treated as lost. Generous on purpose: a false alarm costs the tunnel.
     private static let applyTimeout: TimeInterval = 10
+    /// How long an announced interface address waits before it is applied on its own. The
+    /// engine announces the IPv4 address and then, only when the session has one, the IPv6
+    /// address, with no end signal; the first network map's DNS config and routes usually
+    /// follow within this window and apply the address themselves.
+    private static let addressSettleDelay: TimeInterval = 1
 
     init(with packetTunnelProvider: PacketTunnelProvider) {
         self.packetTunnelProvider = packetTunnelProvider
@@ -90,11 +95,14 @@ class PacketTunnelProviderSettingsManager {
     /// previous tunnel's settings together with its utun, but this manager outlives the
     /// tunnel, so a restart in the same extension process that pushes identical settings
     /// would otherwise be skipped as a repeat and come up without routes. Also retires
-    /// whatever the previous tunnel left in flight, should its `suspend()` have been missed.
-    /// Returns the new session, for `suspend(session:)`.
+    /// whatever the previous tunnel left in flight, should its `suspend()` have been missed,
+    /// and forgets the previous tunnel's inputs: this tunnel's engine announces its own, and
+    /// its address must not be applied with routes and a DNS config that may belong to
+    /// another profile's network. Returns the new session, for `suspend(session:)`.
     @discardableResult
     func reset() -> Int {
-        closeSession(suspend: false, ifSession: nil)
+        clearInputs()
+        return closeSession(suspend: false, ifSession: nil)
     }
 
     /// Closes the current tunnel lifecycle. Called from `stopTunnel`, before the OS can start
@@ -172,7 +180,6 @@ class PacketTunnelProviderSettingsManager {
     
     func setInterfaceIP(interfaceIP: String) {
         stateLock.lock()
-        defer { stateLock.unlock() }
         self.interfaceIP = interfaceIP
         // A new engine session always pushes setInterfaceIP first, then setInterfaceIPv6
         // only when the session actually has a v6 address. Drop any previous session's v6
@@ -182,12 +189,15 @@ class PacketTunnelProviderSettingsManager {
         // manager outlives individual engine sessions (it is owned by the extension process),
         // so the reset has to happen at the session boundary rather than on teardown.
         self.interfaceIPv6 = nil
+        stateLock.unlock()
+        updateTunnelOnceAddressSettles()
     }
 
     func setInterfaceIPv6(interfaceIPv6: String) {
         stateLock.lock()
-        defer { stateLock.unlock() }
         self.interfaceIPv6 = interfaceIPv6
+        stateLock.unlock()
+        updateTunnelOnceAddressSettles()
     }
 
     func getInterfaceIP() -> String? {
@@ -219,6 +229,23 @@ class PacketTunnelProviderSettingsManager {
     private func updateTunnel() {
         let session = currentSession
         applyQueue.async { [weak self] in
+            self?.applyLatest(session: session)
+        }
+    }
+
+    /// Applies an announced interface address even when nothing else follows it.
+    ///
+    /// The address used to reach the OS only as part of a route or DNS change. A peer that
+    /// gets neither — no routes at all, and a DNS config that never arrives or cannot be
+    /// used — applied nothing: the utun kept no address and no route to the overlay while
+    /// the engine reported the tunnel as connected. The apply waits out the engine's
+    /// address announcements: the IPv4 one drops the IPv6 address until the engine repeats
+    /// it, so applied at once a dual-stack session would lose that address and get it back
+    /// at every engine restart. A route or DNS change that lands meanwhile carries the
+    /// address itself and leaves this a repeat, which `applyLatest` drops.
+    private func updateTunnelOnceAddressSettles() {
+        let session = currentSession
+        applyQueue.asyncAfter(deadline: .now() + Self.addressSettleDelay) { [weak self] in
             self?.applyLatest(session: session)
         }
     }
@@ -355,6 +382,20 @@ class PacketTunnelProviderSettingsManager {
         pendingApply = nil
         coalescedUpdates = 0
         suspended = false
+    }
+
+    /// Forgets what the previous tunnel's engine announced: an address, routes and a DNS
+    /// config that described a utun the OS has dropped.
+    private func clearInputs() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        interfaceIP = nil
+        interfaceIPv6 = nil
+        ipv4Routes = nil
+        ipv6Routes = nil
+        dnsSettings = nil
+        needFallbackNS = false
+        containsDefaultRoute = false
     }
 
     /// Identifies the settings `createTunnelSettingsLocked` builds from the current inputs,
