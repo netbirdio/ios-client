@@ -20,7 +20,7 @@ enum VPNIntentHelpers {
     }
 
     static var isLoginRequired: Bool {
-        defaults?.bool(forKey: WidgetConstants.keyLoginRequired) ?? false
+        defaults?.bool(forKey: WidgetConstants.keyWidgetLoginRequired) ?? false
     }
 
     /// Enables the NetBird configuration if the system disabled it, which happens
@@ -84,5 +84,28 @@ enum VPNIntentHelpers {
         defaults?.set(final.rawValue, forKey: WidgetConstants.keyVPNStatus)
         WidgetCenter.shared.reloadAllTimelines()
         return final
+    }
+}
+
+@available(iOS 16.0, *)
+extension WidgetVPNStatus {
+
+    func statusDialog(ip: String) -> IntentDialog {
+        switch self {
+        case .connected where !ip.isEmpty: return "NetBird VPN is connected. Your IP is \(ip)."
+        case .connected: return "NetBird VPN is connected."
+        case .connecting: return "NetBird VPN is connecting."
+        case .disconnecting: return "NetBird VPN is disconnecting."
+        case .disconnected: return "NetBird VPN is disconnected."
+        }
+    }
+
+    var alreadyDialog: IntentDialog {
+        switch self {
+        case .connected: return "NetBird VPN is already connected."
+        case .connecting: return "NetBird VPN is already connecting."
+        case .disconnecting: return "NetBird VPN is already disconnecting."
+        case .disconnected: return "NetBird VPN is already disconnected."
+        }
     }
 }

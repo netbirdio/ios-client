@@ -19,7 +19,7 @@ struct iOSPeersView: View {
 
             VStack(spacing: 0) {
                 HStack {
-                    Text(connectedCount + " of " + totalCount)
+                    Text("\(connectedCount) of \(totalCount)")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(Color("TextPrimary"))
                     Text("Peers connected")
