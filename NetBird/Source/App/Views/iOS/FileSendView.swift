@@ -46,6 +46,7 @@ struct FileSendView: View {
     @State private var stagedFiles: [FileDropSendFile] = []
     @State private var stagingFailed = false
     @State private var text: String = ""
+    @State private var secret = false
     @State private var peerQuery: String
     @State private var showFilePicker = false
     @State private var rowStates: [String: SendRowState] = [:]
@@ -196,6 +197,8 @@ struct FileSendView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(!UIPasteboard.general.hasStrings)
+
+                Toggle("Send as secret", isOn: $secret)
             }
         }
     }
@@ -356,6 +359,7 @@ struct FileSendView: View {
             peerName: target.name,
             peerIP: target.ip,
             text: contentKind == .text ? text.trimmingCharacters(in: .whitespacesAndNewlines) : "",
+            secret: contentKind == .text && secret,
             files: contentKind == .files ? stagedFiles : []
         )
 

@@ -34,6 +34,13 @@ enum FileDropReason: Int, Codable {
     case unreachable = 1
 }
 
+/// What a transfer carries, mirrors filedrop.Kind in netbird-core.
+enum FileDropKind: String, Codable {
+    case text
+    case file
+    case files
+}
+
 /// Snapshot of one transfer, encoded by the extension for the app.
 struct FileDropTransferInfo: Codable, Identifiable, Equatable {
     var id: String
@@ -45,15 +52,24 @@ struct FileDropTransferInfo: Codable, Identifiable, Equatable {
     var totalSize: Int64
     var createdAtMillis: Int64
     var updatedAtMillis: Int64
+    var kind: String
     var isText: Bool
+    /// Empty for a secret text once the tunnel restarted: it never touches disk.
     var text: String
+    var secret: Bool
+    /// The first top-level file and folder names; entryCount counts all of them.
+    var entries: [String]
+    var entryCount: Int
+    var fileCount: Int
     var error: String
     var reason: Int
-    var fileNames: [String]
     var deliveredPaths: [String]
 
     var transferState: FileDropState { FileDropState(rawValue: state) ?? .failed }
+    var transferKind: FileDropKind? { FileDropKind(rawValue: kind) }
     var isUnreachable: Bool { FileDropReason(rawValue: reason) == .unreachable }
+    /// A secret text whose content is gone.
+    var isSecretGone: Bool { isText && secret && text.isEmpty }
     var isTerminal: Bool {
         switch transferState {
         case .pending, .transferring: return false
@@ -71,17 +87,7 @@ extension FileDropTransferInfo {
     /// Snapshot of the gomobile transfer object, taken by whichever process
     /// holds the SDK handle.
     init(sdk t: NetBirdSDKFileDropTransfer) {
-        var fileNames: [String] = []
-        var text = ""
-        for i in 0..<t.fileCount() {
-            guard let file = t.getFile(i) else { continue }
-            if file.isText {
-                text = file.text
-            } else {
-                fileNames.append(file.name)
-            }
-        }
-
+        let entries = t.entries()
         let delivered = t.deliveredPaths()
 
         self.init(
@@ -94,17 +100,22 @@ extension FileDropTransferInfo {
             totalSize: t.totalSize,
             createdAtMillis: t.createdAtMillis,
             updatedAtMillis: t.updatedAtMillis,
+            kind: t.kind,
             isText: t.isText,
-            text: text,
+            text: t.text,
+            secret: t.secret,
+            entries: entries.isEmpty ? [] : entries.components(separatedBy: "\n"),
+            entryCount: t.entryCount,
+            fileCount: t.fileCount,
             error: t.error,
             reason: t.reason,
-            fileNames: fileNames,
             deliveredPaths: delivered.isEmpty ? [] : delivered.components(separatedBy: "\n")
         )
     }
 }
 
-/// One outgoing item: a file staged at a path both processes can read.
+/// One outgoing item: a file staged at a path both processes can read. The
+/// name is its slash-separated place in the send, a bare name for a loose file.
 struct FileDropSendFile: Codable {
     var name: String
     var size: Int64
@@ -117,7 +128,10 @@ struct FileDropSendRequest: Codable {
     var peerKey: String
     var peerName: String
     var peerIP: String
+    /// A text and files are never sent together; a non-empty text wins.
     var text: String
+    /// Sends the text as a secret: masked on the other side, never on disk.
+    var secret: Bool
     var files: [FileDropSendFile]
 }
 

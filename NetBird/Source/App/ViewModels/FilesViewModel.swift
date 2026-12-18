@@ -84,8 +84,8 @@ class FilesViewModel: ObservableObject {
 
     private func matches(_ transfer: FileDropTransferInfo, query: String) -> Bool {
         if transfer.peerName.lowercased().contains(query) { return true }
-        if transfer.isText && transfer.text.lowercased().contains(query) { return true }
-        return transfer.fileNames.contains { $0.lowercased().contains(query) }
+        if transfer.isText && !transfer.secret && transfer.text.lowercased().contains(query) { return true }
+        return transfer.entries.contains { $0.lowercased().contains(query) }
     }
 
     static func dayLabel(for date: Date?) -> String {

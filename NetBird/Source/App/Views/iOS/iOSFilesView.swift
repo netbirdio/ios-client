@@ -24,6 +24,9 @@ struct iOSFilesView: View {
     @State private var shareItems: [Any]? = nil
     @State private var previewURLs: FilePreviewRequest? = nil
     @State private var confirmAction: FilesConfirmAction? = nil
+    /// Secret texts the user unmasked. Kept for the life of the view only, so
+    /// a secret is masked again whenever the tab comes back.
+    @State private var revealed: Set<String> = []
 
     var body: some View {
         content
@@ -137,9 +140,9 @@ struct iOSFilesView: View {
     /// discovery rather than being the only way in.
     @ViewBuilder
     private func row(for transfer: FileDropTransferInfo) -> some View {
-        FileTransferRow(transfer: transfer)
+        FileTransferRow(transfer: transfer, revealed: revealed.contains(transfer.id))
             .contentShape(Rectangle())
-            .onTapGesture { open(transfer) }
+            .onTapGesture { tap(transfer) }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                 if transfer.isText && !transfer.text.isEmpty {
                     Button {
@@ -208,6 +211,19 @@ struct iOSFilesView: View {
     }
 
     // MARK: - Actions
+
+    /// A secret text has nothing to open, so a tap unmasks or masks it instead.
+    private func tap(_ transfer: FileDropTransferInfo) {
+        guard transfer.isText, transfer.secret, !transfer.text.isEmpty else {
+            open(transfer)
+            return
+        }
+        if revealed.contains(transfer.id) {
+            revealed.remove(transfer.id)
+        } else {
+            revealed.insert(transfer.id)
+        }
+    }
 
     private func open(_ transfer: FileDropTransferInfo) {
         let urls = filesVM.deliveredURLs(for: transfer)
@@ -300,21 +316,20 @@ struct FileOfferRow: View {
 
 struct FileTransferRow: View {
     let transfer: FileDropTransferInfo
+    var revealed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 8) {
                 // The icon column reads direction: outgoing in the brand
                 // accent, incoming in green, as on the desktop and Android.
-                Image(systemName: transfer.isText
-                      ? "text.quote"
-                      : (transfer.outgoing ? "arrow.up.doc" : "arrow.down.doc"))
+                Image(systemName: FileDropFormat.icon(for: transfer))
                     .foregroundColor(transfer.outgoing ? .accentColor : Color(.systemGreen))
                     .frame(width: 24)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(FileDropFormat.title(for: transfer))
+                    Text(FileDropFormat.title(for: transfer, revealed: revealed))
                         .font(.subheadline)
                         .foregroundColor(Color("TextPrimary"))
                         .lineLimit(1)
@@ -356,18 +371,38 @@ struct FileTransferRow: View {
 
 enum FileDropFormat {
 
-    static func title(for transfer: FileDropTransferInfo) -> String {
+    /// A secret text reads as a placeholder until revealed; files read as
+    /// their top-level names, as on the desktop.
+    static func title(for transfer: FileDropTransferInfo, revealed: Bool = false) -> String {
         if transfer.isText {
+            if transfer.isSecretGone {
+                return NSLocalizedString("file_drop_secret_unavailable",
+                                         value: "Secret text, no longer available", comment: "")
+            }
+            if transfer.secret && !revealed {
+                return NSLocalizedString("file_drop_secret_title", value: "Secret text", comment: "")
+            }
             let text = transfer.text.trimmingCharacters(in: .whitespacesAndNewlines)
             return "\u{201C}\(text)\u{201D}"
         }
-        if transfer.fileNames.count > 1 {
-            let format = NSLocalizedString("file_drop_title_multiple", value: "%1$@ + %2$d more",
-                                           comment: "first file name, count of the rest")
-            return String(format: format, transfer.fileNames[0], transfer.fileNames.count - 1)
+        guard !transfer.entries.isEmpty else {
+            return NSLocalizedString("file_drop_title_file", value: "File", comment: "")
         }
-        return transfer.fileNames.first
-            ?? NSLocalizedString("file_drop_title_file", value: "File", comment: "")
+        let names = transfer.entries.joined(separator: ", ")
+        let more = transfer.entryCount - transfer.entries.count
+        if more > 0 {
+            let format = NSLocalizedString("file_drop_title_more", value: "%1$@ +%2$d more",
+                                           comment: "listed names, count of the rest")
+            return String(format: format, names, more)
+        }
+        return names
+    }
+
+    static func icon(for transfer: FileDropTransferInfo) -> String {
+        if transfer.isText {
+            return transfer.secret ? "lock" : "text.quote"
+        }
+        return transfer.outgoing ? "arrow.up.doc" : "arrow.down.doc"
     }
 
     static func offerSubtitle(for transfer: FileDropTransferInfo) -> String {
@@ -389,6 +424,12 @@ enum FileDropFormat {
             let formatter = DateFormatter()
             formatter.timeStyle = .short
             parts.append(formatter.string(from: created))
+        }
+        if transfer.transferKind == .files {
+            let format = NSLocalizedString("file_drop_file_count", value: "%d files", comment: "file count")
+            parts.append(transfer.fileCount == 1
+                         ? NSLocalizedString("file_drop_file_count_one", value: "1 file", comment: "")
+                         : String(format: format, transfer.fileCount))
         }
         if !transfer.isText, transfer.totalSize > 0 {
             parts.append(size(transfer.totalSize))

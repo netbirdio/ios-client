@@ -1385,24 +1385,32 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
 
+        var error: NSError?
+        if !request.text.isEmpty {
+            let transferID = fileDrop.sendText(request.peerKey, peerName: request.peerName, peerIP: request.peerIP,
+                                               text: request.text, secret: request.secret, error: &error)
+            if let error = error {
+                respond(FileDropSendResponse(transferID: "", error: error.localizedDescription))
+                return
+            }
+            respond(FileDropSendResponse(transferID: transferID, error: ""))
+            return
+        }
+
         guard let payloads = NetBirdSDKNewFileDropPayloads() else {
             respond(FileDropSendResponse(transferID: "", error: "payloads unavailable"))
             return
         }
 
         do {
-            if !request.text.isEmpty {
-                try payloads.addText("text", text: request.text)
-            }
             for file in request.files {
-                try payloads.addFile(file.name, size: file.size, contentType: file.contentType, path: file.path)
+                try payloads.addFile(file.name, size: file.size, contentType: file.contentType, source: file.path)
             }
         } catch {
             respond(FileDropSendResponse(transferID: "", error: error.localizedDescription))
             return
         }
 
-        var error: NSError?
         let transferID = fileDrop.send(request.peerKey, peerName: request.peerName, peerIP: request.peerIP,
                                        payloads: payloads, error: &error)
         if let error = error {
@@ -1470,19 +1478,25 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
         }
 
+        /// Never the text itself: a notification can show on the lock screen.
         private func itemLabel(_ transfer: NetBirdSDKFileDropTransfer) -> String {
             if transfer.isText {
+                if transfer.secret {
+                    return NSLocalizedString("file_drop_notification_item_secret",
+                                             value: "a secret text", comment: "")
+                }
                 return NSLocalizedString("file_drop_notification_item_text",
                                          value: "a text snippet", comment: "")
             }
-            let count = transfer.fileCount()
-            if count > 1 {
+            if transfer.kind == FileDropKind.files.rawValue {
                 let format = NSLocalizedString("file_drop_notification_item_files",
                                                value: "%d files", comment: "file count")
-                return String(format: format, count)
+                return String(format: format, transfer.fileCount)
             }
-            return transfer.getFile(0)?.name
-                ?? NSLocalizedString("file_drop_notification_item_file", value: "a file", comment: "")
+            let name = transfer.entries()
+            return name.isEmpty
+                ? NSLocalizedString("file_drop_notification_item_file", value: "a file", comment: "")
+                : name
         }
 
         /// The category carries the Accept and Decline buttons, which the app
