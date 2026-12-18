@@ -8078,31 +8078,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur Buchstaben, Ziffern, Unterstriche und Bindestriche erlaubt"
+            "value" : "Nur lateinische Buchstaben (a–z), Ziffern, Unterstriche und Bindestriche erlaubt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo se permiten letras, números, guiones bajos y guiones"
+            "value" : "Solo se permiten letras latinas (a–z), números, guiones bajos y guiones"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seuls les lettres, les chiffres, les tirets bas et les traits d’union sont autorisés"
+            "value" : "Seuls les lettres latines (a–z), les chiffres, les tirets bas et les traits d’union sont autorisés"
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Csak betűk, számok, alsó vonások és kötőjelek használhatók"
+            "value" : "Csak latin betűk (a–z), számok, alsó vonások és kötőjelek használhatók"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sono consentiti solo lettere, numeri, trattini bassi e trattini"
+            "value" : "Sono consentiti solo lettere latine (a–z), numeri, trattini bassi e trattini"
           }
         },
         "ja" : {
@@ -8114,25 +8114,25 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apenas letras, números, sublinhados e hifens são permitidos"
+            "value" : "Apenas letras latinas (a–z), números, sublinhados e hifens são permitidos"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Допускаются только буквы, цифры, подчёркивания и дефисы"
+            "value" : "Допускаются только латинские буквы (a–z), цифры, подчёркивания и дефисы"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дозволено лише літери, цифри, підкреслення та дефіси"
+            "value" : "Дозволено лише латинські літери (a–z), цифри, підкреслення та дефіси"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅允许使用字母、数字、下划线和连字符"
+            "value" : "仅允许使用英文字母、数字、下划线和连字符"
           }
         }
       }
@@ -8142,31 +8142,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es sind nur Buchstaben, Ziffern, Unterstriche und Bindestriche erlaubt."
+            "value" : "Es sind nur lateinische Buchstaben (a–z), Ziffern, Unterstriche und Bindestriche erlaubt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo se permiten letras, números, guiones bajos y guiones."
+            "value" : "Solo se permiten letras latinas (a–z), números, guiones bajos y guiones."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seuls les lettres, les chiffres, les tirets bas et les traits d’union sont autorisés."
+            "value" : "Seuls les lettres latines (a–z), les chiffres, les tirets bas et les traits d’union sont autorisés."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Csak betűk, számok, alsó vonások és kötőjelek használhatók."
+            "value" : "Csak latin betűk (a–z), számok, alsó vonások és kötőjelek használhatók."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sono consentiti solo lettere, numeri, trattini bassi e trattini."
+            "value" : "Sono consentiti solo lettere latine (a–z), numeri, trattini bassi e trattini."
           }
         },
         "ja" : {
@@ -8178,25 +8178,25 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apenas letras, números, sublinhados e hifens são permitidos."
+            "value" : "Apenas letras latinas (a–z), números, sublinhados e hifens são permitidos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Допускаются только буквы, цифры, подчёркивания и дефисы."
+            "value" : "Допускаются только латинские буквы (a–z), цифры, подчёркивания и дефисы."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дозволено лише літери, цифри, підкреслення та дефіси."
+            "value" : "Дозволено лише латинські літери (a–z), цифри, підкреслення та дефіси."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅允许使用字母、数字、下划线和连字符。"
+            "value" : "仅允许使用英文字母、数字、下划线和连字符。"
           }
         }
       }
