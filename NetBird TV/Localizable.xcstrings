@@ -1,0 +1,451 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld Domains" : {
+
+    },
+    "%lld of %lld connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld connected"
+          }
+        }
+      }
+    },
+    "%lld of %lld enabled" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld enabled"
+          }
+        }
+      }
+    },
+    "/ %@" : {
+
+    },
+    "Add this device with a setup key" : {
+
+    },
+    "Addresses assigned to this device on the NetBird network." : {
+
+    },
+    "Advanced" : {
+
+    },
+    "All" : {
+
+    },
+    "Allow connections with non-Rosenpass peers" : {
+
+    },
+    "Always" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Change" : {
+
+    },
+    "Change Server" : {
+
+    },
+    "Change Server?" : {
+
+    },
+    "Configure the management server for your NetBird connection" : {
+
+    },
+    "Configured" : {
+
+    },
+    "Confirm" : {
+
+    },
+    "Connect On Demand" : {
+
+    },
+    "Connect On Demand Is Active" : {
+
+    },
+    "Connect to NetBird to see available networks,\nor configure network routes in your NetBird admin." : {
+
+    },
+    "Connect to NetBird to see your peers,\nor add devices to your network." : {
+
+    },
+    "Connecting..." : {
+
+    },
+    "Connection" : {
+
+    },
+    "Deprecated: may be removed in a future release" : {
+
+    },
+    "Device code:" : {
+
+    },
+    "Direct" : {
+
+    },
+    "Disable IPv6" : {
+
+    },
+    "Disable IPv6 overlay addressing on the tunnel" : {
+
+    },
+    "Disabled" : {
+
+    },
+    "Disconnecting..." : {
+
+    },
+    "Do Nothing" : {
+
+    },
+    "Documentation" : {
+
+    },
+    "Enable detailed logs for troubleshooting" : {
+
+    },
+    "Enabled" : {
+
+    },
+    "Enter a 32-byte base64-encoded key. You will only communicate with peers that use the same key." : {
+
+    },
+    "Except On" : {
+
+    },
+    "Exit node" : {
+
+    },
+    "Force Relay" : {
+
+    },
+    "Force all connections through relay servers" : {
+
+    },
+    "Hostname" : {
+
+    },
+    "IP Address" : {
+
+    },
+    "IP addresses" : {
+
+    },
+    "Info" : {
+
+    },
+    "Invalid URL format" : {
+
+    },
+    "Invalid key - must be 32-byte base64 encoded" : {
+
+    },
+    "Invalid setup key format" : {
+
+    },
+    "Latency" : {
+
+    },
+    "Later" : {
+
+    },
+    "Let your administrator request a debug bundle from this device" : {
+
+    },
+    "Managed by your organization" : {
+
+    },
+    "NetBird will reconnect automatically. Do you want to turn Connect On Demand off and disconnect?" : {
+
+    },
+    "Network" : {
+
+    },
+    "Network Resources" : {
+
+    },
+    "Never" : {
+
+    },
+    "No Peers Available" : {
+
+    },
+    "No Resources Available" : {
+
+    },
+    "No exit nodes available" : {
+
+    },
+    "No network" : {
+
+    },
+    "None" : {
+
+    },
+    "Not assigned" : {
+
+    },
+    "Not configured" : {
+
+    },
+    "Not supported on this platform" : {
+
+    },
+    "Off" : {
+
+    },
+    "Offline" : {
+
+    },
+    "On" : {
+
+    },
+    "Only On" : {
+
+    },
+    "Only one exit node can be active at a time." : {
+
+    },
+    "Peer Details" : {
+
+    },
+    "Peers" : {
+
+    },
+    "Pre-Shared Key" : {
+
+    },
+    "Pre-shared key" : {
+
+    },
+    "Reconnect" : {
+
+    },
+    "Reconnect Required" : {
+
+    },
+    "Reconnect automatically after a reboot or network change" : {
+
+    },
+    "Reconnecting..." : {
+
+    },
+    "Relayed" : {
+
+    },
+    "Remote Debug Bundles" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Resources" : {
+
+    },
+    "Review the URL:\n%@" : {
+
+    },
+    "Review the setup key:\n%@" : {
+
+    },
+    "Rosenpass" : {
+
+    },
+    "Rosenpass Permissive" : {
+
+    },
+    "Rosenpass settings have changed. Reconnect to apply the new security settings." : {
+
+    },
+    "Route" : {
+
+    },
+    "Routes" : {
+
+    },
+    "SSO authentication preferred" : {
+
+    },
+    "Save" : {
+
+    },
+    "Scan QR code to visit docs.netbird.io" : {
+
+    },
+    "Scan this QR code to visit our docs" : {
+
+    },
+    "Scan to Sign In" : {
+
+    },
+    "Scan with your phone camera" : {
+
+    },
+    "Search peers..." : {
+
+    },
+    "Secure WireGuard connection" : {
+
+    },
+    "Security" : {
+
+    },
+    "Self-hosted servers supported" : {
+
+    },
+    "Server URL" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Setup Key" : {
+
+    },
+    "Status" : {
+
+    },
+    "Switch to a different NetBird server" : {
+
+    },
+    "The server for this device is set by your organization." : {
+
+    },
+    "The setting could not be saved." : {
+
+    },
+    "This setting is managed by your organization and cannot be changed." : {
+
+    },
+    "This will disconnect from the current server and erase local configuration." : {
+
+    },
+    "Trace Logging" : {
+
+    },
+    "Troubleshooting" : {
+
+    },
+    "Turn Off & Disconnect" : {
+
+    },
+    "Type" : {
+
+    },
+    "Use NetBird" : {
+
+    },
+    "Using setup keys for user devices is not recommended. SSO with MFA provides stronger security." : {
+
+    },
+    "VPN connection" : {
+
+    },
+    "Validating..." : {
+
+    },
+    "Version" : {
+
+    },
+    "Visit docs.netbird.io" : {
+
+    },
+    "Waiting for sign-in..." : {
+
+    },
+    "docs.netbird.io" : {
+
+    },
+    "peer.filter.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.filter.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.filter.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "peer.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.status.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.status.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "vpn.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "vpn.status.disconnected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

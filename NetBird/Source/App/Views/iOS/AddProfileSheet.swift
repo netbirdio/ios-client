@@ -62,7 +62,7 @@ struct AddProfileSheet: View {
                         MDMManagedBadge()
                     }
                     } else {
-                    TextField("https://api.netbird.io", text: $managementServerUrl)
+                    TextField(defaultManagementServerUrl, text: $managementServerUrl)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
@@ -90,7 +90,7 @@ struct AddProfileSheet: View {
                 // Setup key (optional)
                 Section {
                     DisclosureGroup("Add this device with a setup key", isExpanded: $showSetupKeyField) {
-                        TextField("0EF79C2F-DEE1-419B-BFC8-1BF529332998", text: $setupKey)
+                        TextField(GlobalConstants.setupKeyPlaceholder, text: $setupKey)
                             .disableAutocorrection(true)
                             .autocapitalization(.allCharacters)
                             .disabled(addVM.isLoading)

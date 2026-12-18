@@ -890,7 +890,7 @@ class ViewModel: ObservableObject {
         guard !mdmRestrictions.mdm.managesManagementURL,
               !mdmRestrictions.features.disableUpdateSettings else {
             AppLogger.shared.log("MDM: refusing to reset for a server change while the server is managed")
-            settingsRejectedMessage = "The server for this device is set by your organization."
+            settingsRejectedMessage = String(localized: "The server for this device is set by your organization.")
             showSettingsRejectedAlert = true
             return
         }
@@ -987,7 +987,7 @@ class ViewModel: ObservableObject {
             settingsRejectedMessage = managed
         } else {
             settingsRejectedMessage = reason.isEmpty
-                ? "The setting could not be saved."
+                ? String(localized: "The setting could not be saved.")
                 : reason
         }
         showSettingsRejectedAlert = true
@@ -1206,7 +1206,7 @@ class ViewModel: ObservableObject {
         guard !remoteJobsForbiddenByPolicy else {
             AppLogger.shared.log("MDM: refusing to change remote debug bundles while the setting is managed")
             self.remoteJobsAllowed = configProvider.remoteJobsAllowed
-            settingsRejectedMessage = "This setting is managed by your organization and cannot be changed."
+            settingsRejectedMessage = String(localized: "This setting is managed by your organization and cannot be changed.")
             showSettingsRejectedAlert = true
             return
         }
@@ -1397,7 +1397,7 @@ class ViewModel: ObservableObject {
         guard !mdmRestrictions.mdm.managesManagementURL,
               !mdmRestrictions.features.disableUpdateSettings else {
             AppLogger.shared.log("MDM: refusing a server change while the management URL is managed")
-            settingsRejectedMessage = "The server for this device is set by your organization."
+            settingsRejectedMessage = String(localized: "The server for this device is set by your organization.")
             showSettingsRejectedAlert = true
             return
         }
@@ -1493,8 +1493,8 @@ class ViewModel: ObservableObject {
             center.removeDeliveredNotifications(withIdentifiers: [GlobalConstants.notificationLoginRequired])
 
             let content = UNMutableNotificationContent()
-            content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-            content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+            content.title = String(localized: "VPN Disconnected")
+            content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
             content.sound = .default
 
             let request = UNNotificationRequest(
@@ -1582,12 +1582,12 @@ class ViewModel: ObservableObject {
         #if os(iOS)
         guard let configPath = Preferences.configFile(),
               let statePath = Preferences.stateFile() else {
-            return .error(message: "Configuration not available")
+            return .error(message: String(localized: "Configuration not available"))
         }
         let cacheDir = Preferences.cacheDirectory()
         let logPath = AppLogger.getGoLogFileURL()?.path ?? ""
         guard let client = NetBirdSDKNewClient(configPath, statePath, cacheDir, logPath, Device.getName(), Device.getOsVersion(), Device.getOsName(), nil, nil) else {
-            return .error(message: "Failed to initialize client")
+            return .error(message: String(localized: "Failed to initialize client"))
         }
         var sdkError: NSError?
         let key = client.debugBundle(anonymize, anonymizeLevel: NetBirdSDKAnonymizeLevelDefault, error: &sdkError)
@@ -1596,7 +1596,22 @@ class ViewModel: ObservableObject {
         }
         return .done(key: key)
         #else
-        return .error(message: "Not supported on this platform")
+        return .error(message: String(localized: "Not supported on this platform"))
         #endif
+    }
+}
+
+extension ViewModel {
+    var localizedExtensionStateText: String {
+        switch extensionStateText {
+        case "Connected": return String(localized: "vpn.status.connected", defaultValue: "Connected")
+        case "Offline": return String(localized: "Offline")
+        case "No network": return String(localized: "No network")
+        case "Reconnecting...": return String(localized: "Reconnecting...")
+        case "Connecting...": return String(localized: "Connecting...")
+        case "Disconnecting...": return String(localized: "Disconnecting...")
+        case "Disconnected": return String(localized: "vpn.status.disconnected", defaultValue: "Disconnected")
+        default: return extensionStateText
+        }
     }
 }

@@ -1,0 +1,766 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@:" : {
+
+    },
+    "%lld Domains" : {
+
+    },
+    "About" : {
+
+    },
+    "Active" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add other network" : {
+
+    },
+    "Add this device with a setup key" : {
+
+    },
+    "Advanced" : {
+
+    },
+    "All" : {
+
+    },
+    "All Profiles" : {
+
+    },
+    "Allow remote debug bundles" : {
+
+    },
+    "Always" : {
+
+    },
+    "Anonymize sensitive data" : {
+
+    },
+    "Authentication required" : {
+
+    },
+    "By default you will connect to NetBird's cloud servers. Visit the %@ menu to use another server." : {
+
+    },
+    "By signing up for TestFlight you will receive new updates early and can give us valuable feedback before the official release." : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Candidate (Local/Remote)" : {
+
+    },
+    "Cellular" : {
+
+    },
+    "Change" : {
+
+    },
+    "Change Server" : {
+
+    },
+    "Change server" : {
+
+    },
+    "Changing Log Level" : {
+
+    },
+    "Changing log level will take effect after next connect." : {
+
+    },
+    "Changing server will erase the local config and disconnect this device from the current NetBird account." : {
+
+    },
+    "Click on the connect button to continue." : {
+
+    },
+    "Configuration not available" : {
+
+    },
+    "Configured" : {
+
+    },
+    "Confirm" : {
+
+    },
+    "Connect" : {
+
+    },
+    "Connect Automatically On" : {
+
+    },
+    "Connect Only On These Wi-Fi Networks" : {
+
+    },
+    "Connecting..." : {
+
+    },
+    "Connection" : {
+
+    },
+    "Connection type" : {
+
+    },
+    "Connects the VPN" : {
+      "comment" : "VoiceOver hint for VPN toggle when disconnected"
+    },
+    "Continue" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copy FQDN" : {
+
+    },
+    "Copy IP" : {
+
+    },
+    "Copy key" : {
+
+    },
+    "Core %@" : {
+
+    },
+    "Create" : {
+
+    },
+    "Create new bundle" : {
+
+    },
+    "Current:" : {
+
+    },
+    "Debug Bundle" : {
+
+    },
+    "Deprecated: Rosenpass support may be removed in a future release." : {
+
+    },
+    "Direct" : {
+
+    },
+    "Disable & Connect" : {
+
+    },
+    "Disable & Disconnect" : {
+
+    },
+    "Disable IPv6" : {
+
+    },
+    "Disabled" : {
+
+    },
+    "Disconnecting..." : {
+
+    },
+    "Disconnects the VPN" : {
+      "comment" : "VoiceOver hint for VPN toggle when connected"
+    },
+    "Do Nothing" : {
+
+    },
+    "Documentation" : {
+
+    },
+    "Domain name copied!" : {
+
+    },
+    "Done" : {
+
+    },
+    "Edit Rules" : {
+
+    },
+    "Enable Rosenpass" : {
+
+    },
+    "Enabled" : {
+
+    },
+    "Error" : {
+
+    },
+    "Except On" : {
+
+    },
+    "Except On These Wi-Fi Networks" : {
+
+    },
+    "Exit node" : {
+
+    },
+    "Failed to initialize client" : {
+
+    },
+    "Force Relay" : {
+
+    },
+    "Force relay connection" : {
+
+    },
+    "Generating bundle…" : {
+
+    },
+    "ICE" : {
+
+    },
+    "IP address copied!" : {
+
+    },
+    "IPv4" : {
+
+    },
+    "IPv6" : {
+
+    },
+    "Information" : {
+
+    },
+    "Invalid Profile Name" : {
+
+    },
+    "Invalid URL format" : {
+
+    },
+    "Invalid key" : {
+
+    },
+    "Invalid setup key format" : {
+
+    },
+    "It looks like there are no machines that you can connect to..." : {
+
+    },
+    "It looks like there are no resources that you can connect to..." : {
+
+    },
+    "It will also connect whenever this iPhone uses cellular data." : {
+
+    },
+    "It will disconnect when using cellular data." : {
+
+    },
+    "Join Beta Program" : {
+
+    },
+    "Join TestFlight Beta" : {
+
+    },
+    "Key copied" : {
+
+    },
+    "Last status update" : {
+
+    },
+    "Latency" : {
+
+    },
+    "Later" : {
+
+    },
+    "Learn why" : {
+
+    },
+    "License agreement" : {
+
+    },
+    "Local endpoint" : {
+
+    },
+    "Logging" : {
+
+    },
+    "Login" : {
+
+    },
+    "Login failed" : {
+
+    },
+    "Logout" : {
+
+    },
+    "Logout from Profile" : {
+
+    },
+    "MDM policy applied" : {
+
+    },
+    "Managed by your organization" : {
+
+    },
+    "NetBird configuration was updated by your IT policy." : {
+
+    },
+    "NetBird will connect on Wi-Fi, except on the networks listed below." : {
+
+    },
+    "NetBird will connect when this iPhone joins any of the Wi-Fi networks specified below." : {
+
+    },
+    "NetBird will connect whenever this iPhone joins any Wi-Fi network." : {
+
+    },
+    "NetBird will connect whenever this iPhone uses cellular data." : {
+
+    },
+    "NetBird will disconnect when this iPhone uses Wi-Fi." : {
+
+    },
+    "NetBird will disconnect when this iPhone uses cellular data." : {
+
+    },
+    "NetBird will not connect on Wi-Fi until you add networks to the list." : {
+
+    },
+    "NetBird won't automatically connect or disconnect." : {
+
+    },
+    "Network" : {
+
+    },
+    "Network & Security" : {
+
+    },
+    "Network Issues" : {
+
+    },
+    "Network name" : {
+
+    },
+    "Network routes are managed by your organization" : {
+
+    },
+    "Never" : {
+
+    },
+    "New Profile" : {
+
+    },
+    "No" : {
+
+    },
+    "No Additional Profiles" : {
+
+    },
+    "No exit nodes available" : {
+
+    },
+    "No network" : {
+
+    },
+    "None" : {
+
+    },
+    "OK" : {
+
+    },
+    "Offline" : {
+
+    },
+    "Online" : {
+
+    },
+    "Only On" : {
+
+    },
+    "Only letters, numbers, underscores and hyphens allowed" : {
+
+    },
+    "Only letters, numbers, underscores and hyphens are allowed." : {
+
+    },
+    "Peers" : {
+
+    },
+    "Peers connected" : {
+
+    },
+    "Permissive mode" : {
+
+    },
+    "Pre-shared Key" : {
+
+    },
+    "Pre-shared key" : {
+
+    },
+    "Preshared key was set" : {
+
+    },
+    "Privacy policy" : {
+
+    },
+    "Profile" : {
+
+    },
+    "Profile management is disabled" : {
+
+    },
+    "Profile management is disabled by your organization." : {
+
+    },
+    "Profile name" : {
+
+    },
+    "Profile «%@» and all its data will be deleted. This action cannot be undone." : {
+
+    },
+    "Profiles" : {
+
+    },
+    "Public key" : {
+
+    },
+    "Quantum resistance" : {
+
+    },
+    "Re-authentication required. Tap to log in and restore your VPN connection." : {
+
+    },
+    "Reconnecting..." : {
+
+    },
+    "Relayed" : {
+
+    },
+    "Remote endpoint" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove Profile" : {
+
+    },
+    "Resources" : {
+
+    },
+    "Resources connected" : {
+
+    },
+    "Review the URL:\n%@" : {
+
+    },
+    "Review the setup key:\n%@" : {
+
+    },
+    "Rosenpass" : {
+
+    },
+    "Routes" : {
+
+    },
+    "SSO isn't available for the provided server, register this device with a setup key" : {
+
+    },
+    "Save" : {
+
+    },
+    "Sensitive data includes IP addresses, domain names, and private keys. Allowing remote debug bundles lets your administrator request one from this device through the management server; this takes effect on the next connection." : {
+
+    },
+    "Server" : {
+
+    },
+    "Server was changed" : {
+
+    },
+    "Setting not applied" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Share key" : {
+
+    },
+    "Sign Up" : {
+
+    },
+    "Status" : {
+
+    },
+    "Switch" : {
+
+    },
+    "Switch Profile" : {
+
+    },
+    "Tap + to add a new profile" : {
+
+    },
+    "The server for this device is set by your organization." : {
+
+    },
+    "The server requires a new authentication." : {
+
+    },
+    "The setting could not be saved." : {
+
+    },
+    "The upload key has been copied to clipboard." : {
+
+    },
+    "This setting is managed by your organization and cannot be changed." : {
+
+    },
+    "To apply the setting, you will need to reconnect." : {
+
+    },
+    "Trace logs" : {
+
+    },
+    "Troubleshoot" : {
+
+    },
+    "Try again" : {
+
+    },
+    "Unable to access profile directory" : {
+
+    },
+    "Unknown" : {
+
+    },
+    "Upload debug bundle" : {
+
+    },
+    "Upload key" : {
+
+    },
+    "Use NetBird server" : {
+
+    },
+    "Use VPN On Demand to automatically connect NetBird on this iPhone." : {
+
+    },
+    "Using setup keys for user devices is not recommended. SSO with MFA provides stronger security, proper user-device association, and periodic re-authentication." : {
+
+    },
+    "VPN Connection" : {
+      "comment" : "VoiceOver label for the main connect/disconnect toggle"
+    },
+    "VPN Disconnected" : {
+
+    },
+    "VPN On Demand" : {
+
+    },
+    "VPN On Demand Active" : {
+
+    },
+    "VPN On Demand Conflict" : {
+
+    },
+    "VPN On Demand is enabled and will automatically reconnect the VPN based on your rules. Do you want to disable On Demand and disconnect?" : {
+
+    },
+    "VPN will be disconnected to switch to «%@». Continue?" : {
+
+    },
+    "Validating..." : {
+
+    },
+    "Version %@" : {
+
+    },
+    "Version: %@ (core %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Version: %1$@ (core %2$@)"
+          }
+        }
+      }
+    },
+    "Wi-Fi" : {
+
+    },
+    "Yes" : {
+
+    },
+    "You will need to re-authenticate to use profile «%@» again." : {
+
+    },
+    "You will only communicate with peers that use the same key." : {
+
+    },
+    "You're currently offline. The tunnel will reconnect once your network is stable." : {
+
+    },
+    "Your current On Demand rules prevent connecting on this network. Would you like to disable VPN On Demand and connect?" : {
+
+    },
+    "Your organization has configured the server this device connects to." : {
+
+    },
+    "https://example-api.domain.com:443" : {
+
+    },
+    "never" : {
+
+    },
+    "peer.filter.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.filter.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.filter.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "peer.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "peer.status.connecting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "peer.status.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Idle"
+          }
+        }
+      }
+    },
+    "search peers" : {
+
+    },
+    "search resources" : {
+
+    },
+    "vpn.status.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "vpn.status.disconnected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    },
+    "vpn.toggle.connected" : {
+      "comment" : "VoiceOver value for VPN toggle when connected",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "vpn.toggle.connecting" : {
+      "comment" : "VoiceOver value for VPN toggle while connecting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting"
+          }
+        }
+      }
+    },
+    "vpn.toggle.disconnected" : {
+      "comment" : "VoiceOver value for VPN toggle when disconnected",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    },
+    "vpn.toggle.disconnecting" : {
+      "comment" : "VoiceOver value for VPN toggle while disconnecting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnecting"
+          }
+        }
+      }
+    },
+    "wifi.network.connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "© %@ NetBird all rights reserved" : {
+
+    }
+  },
+  "version" : "1.0"
+}

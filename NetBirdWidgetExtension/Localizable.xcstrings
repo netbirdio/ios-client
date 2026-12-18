@@ -1,0 +1,123 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Action" : {
+
+    },
+    "Check whether NetBird VPN is connected." : {
+
+    },
+    "Connect" : {
+
+    },
+    "Connect NetBird VPN" : {
+
+    },
+    "Connect VPN" : {
+
+    },
+    "Connect or disconnect NetBird VPN from Control Center." : {
+
+    },
+    "Connect or disconnect the NetBird VPN." : {
+
+    },
+    "Connect to the NetBird VPN network." : {
+
+    },
+    "Connected" : {
+
+    },
+    "Connecting..." : {
+
+    },
+    "Disconnect NetBird VPN" : {
+
+    },
+    "Disconnect VPN" : {
+
+    },
+    "Disconnect from the NetBird VPN network." : {
+
+    },
+    "Disconnected" : {
+
+    },
+    "Disconnecting..." : {
+
+    },
+    "Get NetBird VPN Status" : {
+
+    },
+    "NetBird VPN" : {
+
+    },
+    "NetBird VPN connected." : {
+
+    },
+    "NetBird VPN disconnected." : {
+
+    },
+    "NetBird VPN failed to connect." : {
+
+    },
+    "NetBird VPN failed to disconnect." : {
+
+    },
+    "NetBird VPN is already connected." : {
+
+    },
+    "NetBird VPN is already connecting." : {
+
+    },
+    "NetBird VPN is already disconnected." : {
+
+    },
+    "NetBird VPN is already disconnecting." : {
+
+    },
+    "NetBird VPN is connected." : {
+
+    },
+    "NetBird VPN is connected. Your IP is %@." : {
+
+    },
+    "NetBird VPN is connecting." : {
+
+    },
+    "NetBird VPN is disconnected." : {
+
+    },
+    "NetBird VPN is disconnecting." : {
+
+    },
+    "NetBird VPN is not configured." : {
+
+    },
+    "NetBird VPN requires sign-in." : {
+
+    },
+    "NetBird requires sign-in. Please open the app." : {
+
+    },
+    "Off" : {
+
+    },
+    "On" : {
+
+    },
+    "Quick connect or disconnect your VPN." : {
+
+    },
+    "Set NetBird VPN State" : {
+
+    },
+    "Toggle NetBird VPN" : {
+
+    },
+    "VPN Status" : {
+
+    }
+  },
+  "version" : "1.0"
+}

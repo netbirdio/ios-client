@@ -6,6 +6,8 @@
 //
 
 struct GlobalConstants {
+    static let setupKeyPlaceholder = "0EF79C2F-DEE1-419B-BFC8-1BF529332998"
+
     #if os(tvOS)
     static let userPreferencesSuiteName = "group.io.netbird.app.tv"
     #else

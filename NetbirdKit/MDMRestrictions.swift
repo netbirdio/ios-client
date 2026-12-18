@@ -185,7 +185,7 @@ extension MDMRestrictions {
 
     /// One wording for a policy refusal, so the app cannot drift into several
     /// phrasings of the same condition.
-    static let managedSettingMessage = "This setting is managed by your organization and cannot be changed."
+    static let managedSettingMessage = String(localized: "This setting is managed by your organization and cannot be changed.")
 
     /// Turns a rejected commit into something the user can act on.
     ///

@@ -18,8 +18,7 @@ struct VPNStatusIntent: AppIntent {
 
         let status = WidgetVPNStatus(neStatus: manager.connection.status)
         let ip = VPNIntentHelpers.defaults?.string(forKey: WidgetConstants.keyIP) ?? ""
-        let detail = status == .connected && !ip.isEmpty ? " Your IP is \(ip)." : ""
 
-        return .result(dialog: "NetBird VPN is \(status.displayText.lowercased()).\(detail)")
+        return .result(dialog: status.statusDialog(ip: ip))
     }
 }
