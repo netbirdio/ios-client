@@ -167,7 +167,7 @@ struct iOSMainView: View {
         ZStack {
             TabView(selection: $selectedTab) {
                 NavigationView {
-                    iOSConnectionView()
+                    iOSConnectionView(onOpenFiles: { selectedTab = 3 })
                 }
                 .navigationViewStyle(StackNavigationViewStyle())
                 .tabItem {

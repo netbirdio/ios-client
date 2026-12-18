@@ -295,6 +295,12 @@ struct FileOfferRow: View {
                 .foregroundColor(Color("TextPrimary"))
                 .lineLimit(2)
 
+            if !offer.isText {
+                Text(verbatim: FileDropFormat.sizeLine(for: offer))
+                    .font(.subheadline)
+                    .foregroundColor(Color("TextSecondary"))
+            }
+
             Text(FileDropFormat.offerSubtitle(for: offer))
                 .font(.subheadline)
                 .foregroundColor(Color("TextSecondary"))
@@ -473,13 +479,22 @@ enum FileDropFormat {
             formatter.timeStyle = .short
             parts.append(formatter.string(from: created))
         }
+        if !transfer.isText {
+            parts.append(sizeLine(for: transfer))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "214 MB", with the file count in front when the transfer is a set of files.
+    static func sizeLine(for transfer: FileDropTransferInfo) -> String {
+        var parts: [String] = []
         if transfer.transferKind == .files {
             let format = NSLocalizedString("file_drop_file_count", value: "%d files", comment: "file count")
             parts.append(transfer.fileCount == 1
                          ? NSLocalizedString("file_drop_file_count_one", value: "1 file", comment: "")
                          : String(format: format, transfer.fileCount))
         }
-        if !transfer.isText, transfer.totalSize > 0 {
+        if transfer.totalSize > 0 {
             parts.append(size(transfer.totalSize))
         }
         return parts.joined(separator: " · ")

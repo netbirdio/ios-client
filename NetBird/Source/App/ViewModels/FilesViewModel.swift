@@ -31,6 +31,9 @@ class FilesViewModel: ObservableObject {
     private weak var adapter: NetworkExtensionAdapter?
     private var timer: Timer?
     private var polling = false
+    /// Screens currently asking for fresh data. Two tabs can overlap while the
+    /// TabView swaps them, so one leaving must not stop the other's polling.
+    private var pollers = 0
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var queuedAnswers: [(verb: String, id: String)] = []
     private let directQueue = DispatchQueue(label: "io.netbird.filedrop.direct")
@@ -66,6 +69,11 @@ class FilesViewModel: ObservableObject {
     /// Incoming offers waiting for an answer, pinned above the log.
     var pendingOffers: [FileDropTransferInfo] {
         filteredTransfers.filter { $0.isAnswerable }
+    }
+
+    /// Every incoming offer waiting for an answer, regardless of the search.
+    var unansweredOffers: [FileDropTransferInfo] {
+        transfers.filter { $0.isAnswerable }
     }
 
     /// The transfer log grouped by day, newest first, offers excluded.
@@ -162,6 +170,7 @@ class FilesViewModel: ObservableObject {
     private static let idleInterval: TimeInterval = 8
 
     func startPolling() {
+        pollers += 1
         polling = true
         refresh()
         refreshMode()
@@ -169,6 +178,8 @@ class FilesViewModel: ObservableObject {
     }
 
     func stopPolling() {
+        pollers = max(0, pollers - 1)
+        guard pollers == 0 else { return }
         polling = false
         timer?.invalidate()
         timer = nil
