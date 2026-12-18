@@ -42,10 +42,17 @@ class FilesViewModel: ObservableObject {
 
     init() {
         observeLifecycle()
+        observeExtensionChanges()
     }
 
     deinit {
         lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        CFNotificationCenterRemoveObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            CFNotificationName(GlobalConstants.darwinNotificationFileDropChanged as CFString),
+            nil
+        )
     }
 
     func bind(adapter: NetworkExtensionAdapter) {
@@ -132,6 +139,7 @@ class FilesViewModel: ObservableObject {
     private func apply(_ list: [FileDropTransferInfo]) {
         transfers = list
         relocateDelivered(list)
+        scheduleTick()
     }
 
     func refreshMode() {
@@ -161,13 +169,12 @@ class FilesViewModel: ObservableObject {
         }
     }
 
-    /// The log is polled rather than pushed, so the interval follows what is
-    /// actually happening: a transfer in flight moves a progress bar every
-    /// couple of seconds, while an idle log only has to notice a new offer.
-    /// Polling stops outside the foreground entirely, since waking the
-    /// extension for a list nobody is looking at is pure battery cost.
+    /// The extension announces offers and outcomes (see
+    /// `observeExtensionChanges`), so only a transfer still under way is
+    /// polled, to move its progress bar and catch the step from pending to
+    /// transferring. An idle log is not polled at all, and nothing is polled
+    /// outside the foreground.
     private static let activeInterval: TimeInterval = 2
-    private static let idleInterval: TimeInterval = 8
 
     func startPolling() {
         pollers += 1
@@ -189,13 +196,35 @@ class FilesViewModel: ObservableObject {
         timer?.invalidate()
         guard polling else { return }
 
-        let interval = transfers.contains { !$0.isTerminal }
-            ? FilesViewModel.activeInterval
-            : FilesViewModel.idleInterval
+        guard transfers.contains(where: { !$0.isTerminal }) else { return }
 
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: FilesViewModel.activeInterval, repeats: false) { [weak self] _ in
             self?.refresh()
             self?.scheduleTick()
+        }
+    }
+
+    /// Reads the list back when the extension announces a change, while some
+    /// screen is showing it. The observer holds an unretained pointer, which is
+    /// safe for the shared instance and released in deinit otherwise.
+    private func observeExtensionChanges() {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                Unmanaged<FilesViewModel>.fromOpaque(observer).takeUnretainedValue().extensionChanged()
+            },
+            GlobalConstants.darwinNotificationFileDropChanged as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    func extensionChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.polling else { return }
+            self.refresh()
         }
     }
 

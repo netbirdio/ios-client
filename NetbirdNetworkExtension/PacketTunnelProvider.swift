@@ -1439,6 +1439,15 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
 
         func onFileDropEvent(_ kind: Int, transfer: NetBirdSDKFileDropTransfer?) {
+            if Event(rawValue: kind) != .progress {
+                CFNotificationCenterPostNotification(
+                    CFNotificationCenterGetDarwinNotifyCenter(),
+                    CFNotificationName(GlobalConstants.darwinNotificationFileDropChanged as CFString),
+                    nil,
+                    nil,
+                    true
+                )
+            }
             guard let transfer = transfer, !transfer.outgoing else { return }
 
             let center = UNUserNotificationCenter.current()
