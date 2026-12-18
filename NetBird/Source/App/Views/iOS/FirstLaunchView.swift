@@ -56,7 +56,7 @@ struct FirstLaunchView: View {
 
     private var serverPickerText: some View {
         let attributed: AttributedString = {
-            let linkText = String(localized: "Change server")
+            let linkText = String(localized: "Change Server")
             let fullText = String(localized: "By default you will connect to NetBird's cloud servers. Visit the \(linkText) menu to use another server.")
             var result = AttributedString(fullText)
             result.font = .system(size: 17)

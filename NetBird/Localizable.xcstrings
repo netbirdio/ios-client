@@ -359,6 +359,9 @@
     "New Profile" : {
 
     },
+    "No" : {
+
+    },
     "No Additional Profiles" : {
 
     },
@@ -600,6 +603,9 @@
     "Wi-Fi" : {
 
     },
+    "Yes" : {
+
+    },
     "You will need to re-authenticate to use profile «%@» again." : {
 
     },
@@ -613,9 +619,6 @@
 
     },
     "Your organization has configured the server this device connects to." : {
-
-    },
-    "https://api.netbird.io" : {
 
     },
     "https://example-api.domain.com:443" : {
