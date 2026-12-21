@@ -1553,28 +1553,29 @@ func initializeLogging(loglevel: String) {
             return
         }
     
-    if fileManager.fileExists(atPath: logURLValid.path) {
-        if let fileHandle = try? FileHandle(forWritingTo: logURLValid) {
-            do {
-                try "".write(to: logURLValid, atomically: true, encoding: .utf8)
-            } catch {
-                AppLogger.shared.log("Error handling the log file: \(error)")
+    // Keep the previous session's log instead of discarding it. A tunnel fault
+    // that costs connectivity can only be reported once connectivity is back,
+    // and the reconnect that restores it used to truncate the very log that
+    // described the fault. Append across sessions and cap growth in place, the
+    // same way GoCrashCapture already treats netbird.err.
+    let maxLogSize: UInt64 = 10 * 1024 * 1024
+    let fd = open(logURLValid.path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+    if fd >= 0 {
+        var info = stat()
+        if fstat(fd, &info) == 0, UInt64(info.st_size) > maxLogSize {
+            // Truncate in place rather than unlinking: the Go logger opens this
+            // path right below and may hold a descriptor on the inode, and
+            // unlinking would send its writes into an orphan nobody can read.
+            if ftruncate(fd, 0) != 0 {
+                AppLogger.shared.log("Failed to cap the log file, errno=\(errno)")
             }
-            if let data = logMessage.data(using: .utf8) {
-                fileHandle.write(data)
-            }
-            fileHandle.closeFile()
-        } else {
-            AppLogger.shared.log("Failed to open the log file for writing.")
         }
+        _ = logMessage.withCString { write(fd, $0, strlen($0)) }
+        close(fd)
     } else {
-        do {
-            try logMessage.write(to: logURLValid, atomically: true, encoding: .utf8)
-        } catch {
-            AppLogger.shared.log("Failed to write to the log file: \(error.localizedDescription)")
-        }
+        AppLogger.shared.log("Failed to open the log file for writing, errno=\(errno)")
     }
-    
+
     if let logPath = logURL?.path {
         success = NetBirdSDKInitializeLog(loglevel, logPath, &error)
     }
