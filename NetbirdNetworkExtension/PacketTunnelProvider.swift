@@ -1575,15 +1575,35 @@ func initializeLogging(loglevel: String) {
             var dst: off_t = 0
             let bufSize = 256 * 1024
             var buf = [UInt8](repeating: 0, count: bufSize)
+            var copyFailed = false
             while src < info.st_size {
                 let got = buf.withUnsafeMutableBytes { pread(fd, $0.baseAddress, bufSize, src) }
-                if got <= 0 { break }
+                if got < 0 {
+                    if errno == EINTR { continue }
+                    copyFailed = true
+                    break
+                }
+                if got == 0 { break }
                 let put = buf.withUnsafeBytes { pwrite(fd, $0.baseAddress, got, dst) }
-                if put <= 0 { break }
+                if put < 0 {
+                    if errno == EINTR { continue }
+                    copyFailed = true
+                    break
+                }
+                if put == 0 {
+                    copyFailed = true
+                    break
+                }
                 src += off_t(put)
                 dst += off_t(put)
             }
-            if ftruncate(fd, dst) != 0 {
+            // Never truncate on a partial copy. The bytes we did copy sit at the
+            // front, but the original tail is still at its old offset, so leaving
+            // the file long keeps the recent entries readable. Cutting it here
+            // would destroy exactly what this branch is meant to preserve.
+            if copyFailed {
+                AppLogger.shared.log("Failed to trim the log file, errno=\(errno); leaving it untrimmed")
+            } else if ftruncate(fd, dst) != 0 {
                 AppLogger.shared.log("Failed to cap the log file, errno=\(errno)")
             } else {
                 let note = "... earlier entries trimmed at the \(maxLogSize / (1024 * 1024)) MB cap\n"
