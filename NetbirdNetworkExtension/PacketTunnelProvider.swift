@@ -1619,7 +1619,13 @@ func initializeLogging(loglevel: String) {
         }
 
         if src >= 0 { close(src) }
-        if dst >= 0 { close(dst) }
+        if dst >= 0 {
+            // A write error can surface only at fsync or close, so check both:
+            // the rename below is what makes this copy authoritative, and it
+            // must not promote an incomplete one.
+            if fsync(dst) != 0 { trimmed = false }
+            if close(dst) != 0 { trimmed = false }
+        }
 
         if trimmed, rename(tmpURL.path, logURLValid.path) == 0 {
             // The original is gone only once the replacement is complete.
