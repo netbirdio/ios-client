@@ -1561,57 +1561,76 @@ func initializeLogging(loglevel: String) {
     // When the file outgrows the cap, keep the most recent entries rather than
     // emptying it: the tail is what describes a failure, and discarding all of
     // it would reintroduce exactly the problem this fixes, just at the size
-    // threshold. Rewriting in place keeps the inode, which matters because the
-    // Go logger opens this path a few lines below and the app reads the same
-    // file when it builds a debug bundle.
+    // threshold.
+    //
+    // The trimmed copy is built beside the original and renamed into place. The
+    // app reads this same path to build a debug bundle, and an in-place rewrite
+    // would let it observe a half-copied file. A rename is atomic: a reader that
+    // already has the file open keeps the old inode and a complete log, and the
+    // Go logger below opens the new one by path. Nothing holds the old inode for
+    // writing at this point — the previous extension instance is gone and the Go
+    // logger has not been initialized yet.
     let maxLogSize: off_t = 10 * 1024 * 1024
     let keepOnOverflow: off_t = 5 * 1024 * 1024
 
-    let fd = open(logURLValid.path, O_RDWR | O_CREAT, 0o644)
-    if fd >= 0 {
-        var info = stat()
-        if fstat(fd, &info) == 0, info.st_size > maxLogSize {
-            var src = info.st_size - keepOnOverflow
-            var dst: off_t = 0
+    var info = stat()
+    if stat(logURLValid.path, &info) == 0, info.st_size > maxLogSize {
+        let tmpURL = logURLValid.appendingPathExtension("trim")
+        let src = open(logURLValid.path, O_RDONLY)
+        let dst = open(tmpURL.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        var trimmed = src >= 0 && dst >= 0
+
+        func writeAll(_ fd: Int32, _ base: UnsafeRawPointer, _ count: Int) -> Bool {
+            var done = 0
+            while done < count {
+                let n = write(fd, base.advanced(by: done), count - done)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                if n == 0 { return false }
+                done += n
+            }
+            return true
+        }
+
+        if trimmed {
+            let note = "... earlier entries trimmed at the \(maxLogSize / (1024 * 1024)) MB cap\n"
+            trimmed = note.withCString { writeAll(dst, $0, strlen($0)) }
+        }
+        if trimmed {
+            var off = info.st_size - keepOnOverflow
             let bufSize = 256 * 1024
             var buf = [UInt8](repeating: 0, count: bufSize)
-            var copyFailed = false
-            while src < info.st_size {
-                let got = buf.withUnsafeMutableBytes { pread(fd, $0.baseAddress, bufSize, src) }
+            while off < info.st_size {
+                let got = buf.withUnsafeMutableBytes { pread(src, $0.baseAddress, bufSize, off) }
                 if got < 0 {
                     if errno == EINTR { continue }
-                    copyFailed = true
+                    trimmed = false
                     break
                 }
                 if got == 0 { break }
-                let put = buf.withUnsafeBytes { pwrite(fd, $0.baseAddress, got, dst) }
-                if put < 0 {
-                    if errno == EINTR { continue }
-                    copyFailed = true
+                if !(buf.withUnsafeBytes { writeAll(dst, $0.baseAddress!, got) }) {
+                    trimmed = false
                     break
                 }
-                if put == 0 {
-                    copyFailed = true
-                    break
-                }
-                src += off_t(put)
-                dst += off_t(put)
-            }
-            // Never truncate on a partial copy. The bytes we did copy sit at the
-            // front, but the original tail is still at its old offset, so leaving
-            // the file long keeps the recent entries readable. Cutting it here
-            // would destroy exactly what this branch is meant to preserve.
-            if copyFailed {
-                AppLogger.shared.log("Failed to trim the log file, errno=\(errno); leaving it untrimmed")
-            } else if ftruncate(fd, dst) != 0 {
-                AppLogger.shared.log("Failed to cap the log file, errno=\(errno)")
-            } else {
-                let note = "... earlier entries trimmed at the \(maxLogSize / (1024 * 1024)) MB cap\n"
-                _ = lseek(fd, 0, SEEK_END)
-                _ = note.withCString { write(fd, $0, strlen($0)) }
+                off += off_t(got)
             }
         }
-        _ = lseek(fd, 0, SEEK_END)
+
+        if src >= 0 { close(src) }
+        if dst >= 0 { close(dst) }
+
+        if trimmed, rename(tmpURL.path, logURLValid.path) == 0 {
+            // The original is gone only once the replacement is complete.
+        } else {
+            AppLogger.shared.log("Failed to trim the log file, errno=\(errno); leaving it untrimmed")
+            unlink(tmpURL.path)
+        }
+    }
+
+    let fd = open(logURLValid.path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+    if fd >= 0 {
         _ = logMessage.withCString { write(fd, $0, strlen($0)) }
         close(fd)
     } else {
