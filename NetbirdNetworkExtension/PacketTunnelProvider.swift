@@ -1556,20 +1556,42 @@ func initializeLogging(loglevel: String) {
     // Keep the previous session's log instead of discarding it. A tunnel fault
     // that costs connectivity can only be reported once connectivity is back,
     // and the reconnect that restores it used to truncate the very log that
-    // described the fault. Append across sessions and cap growth in place, the
-    // same way GoCrashCapture already treats netbird.err.
-    let maxLogSize: UInt64 = 10 * 1024 * 1024
-    let fd = open(logURLValid.path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+    // described the fault.
+    //
+    // When the file outgrows the cap, keep the most recent entries rather than
+    // emptying it: the tail is what describes a failure, and discarding all of
+    // it would reintroduce exactly the problem this fixes, just at the size
+    // threshold. Rewriting in place keeps the inode, which matters because the
+    // Go logger opens this path a few lines below and the app reads the same
+    // file when it builds a debug bundle.
+    let maxLogSize: off_t = 10 * 1024 * 1024
+    let keepOnOverflow: off_t = 5 * 1024 * 1024
+
+    let fd = open(logURLValid.path, O_RDWR | O_CREAT, 0o644)
     if fd >= 0 {
         var info = stat()
-        if fstat(fd, &info) == 0, UInt64(info.st_size) > maxLogSize {
-            // Truncate in place rather than unlinking: the Go logger opens this
-            // path right below and may hold a descriptor on the inode, and
-            // unlinking would send its writes into an orphan nobody can read.
-            if ftruncate(fd, 0) != 0 {
+        if fstat(fd, &info) == 0, info.st_size > maxLogSize {
+            var src = info.st_size - keepOnOverflow
+            var dst: off_t = 0
+            let bufSize = 256 * 1024
+            var buf = [UInt8](repeating: 0, count: bufSize)
+            while src < info.st_size {
+                let got = buf.withUnsafeMutableBytes { pread(fd, $0.baseAddress, bufSize, src) }
+                if got <= 0 { break }
+                let put = buf.withUnsafeBytes { pwrite(fd, $0.baseAddress, got, dst) }
+                if put <= 0 { break }
+                src += off_t(put)
+                dst += off_t(put)
+            }
+            if ftruncate(fd, dst) != 0 {
                 AppLogger.shared.log("Failed to cap the log file, errno=\(errno)")
+            } else {
+                let note = "... earlier entries trimmed at the \(maxLogSize / (1024 * 1024)) MB cap\n"
+                _ = lseek(fd, 0, SEEK_END)
+                _ = note.withCString { write(fd, $0, strlen($0)) }
             }
         }
+        _ = lseek(fd, 0, SEEK_END)
         _ = logMessage.withCString { write(fd, $0, strlen($0)) }
         close(fd)
     } else {
