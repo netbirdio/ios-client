@@ -1553,28 +1553,96 @@ func initializeLogging(loglevel: String) {
             return
         }
     
-    if fileManager.fileExists(atPath: logURLValid.path) {
-        if let fileHandle = try? FileHandle(forWritingTo: logURLValid) {
-            do {
-                try "".write(to: logURLValid, atomically: true, encoding: .utf8)
-            } catch {
-                AppLogger.shared.log("Error handling the log file: \(error)")
+    // Keep the previous session's log instead of discarding it. A tunnel fault
+    // that costs connectivity can only be reported once connectivity is back,
+    // and the reconnect that restores it used to truncate the very log that
+    // described the fault.
+    //
+    // When the file outgrows the cap, keep the most recent entries rather than
+    // emptying it: the tail is what describes a failure, and discarding all of
+    // it would reintroduce exactly the problem this fixes, just at the size
+    // threshold.
+    //
+    // The trimmed copy is built beside the original and renamed into place. The
+    // app reads this same path to build a debug bundle, and an in-place rewrite
+    // would let it observe a half-copied file. A rename is atomic: a reader that
+    // already has the file open keeps the old inode and a complete log, and the
+    // Go logger below opens the new one by path. Nothing holds the old inode for
+    // writing at this point — the previous extension instance is gone and the Go
+    // logger has not been initialized yet.
+    let maxLogSize: off_t = 10 * 1024 * 1024
+    let keepOnOverflow: off_t = 5 * 1024 * 1024
+
+    var info = stat()
+    if stat(logURLValid.path, &info) == 0, info.st_size > maxLogSize {
+        let tmpURL = logURLValid.appendingPathExtension("trim")
+        let src = open(logURLValid.path, O_RDONLY)
+        let dst = open(tmpURL.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        var trimmed = src >= 0 && dst >= 0
+
+        func writeAll(_ fd: Int32, _ base: UnsafeRawPointer, _ count: Int) -> Bool {
+            var done = 0
+            while done < count {
+                let n = write(fd, base.advanced(by: done), count - done)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                if n == 0 { return false }
+                done += n
             }
-            if let data = logMessage.data(using: .utf8) {
-                fileHandle.write(data)
-            }
-            fileHandle.closeFile()
-        } else {
-            AppLogger.shared.log("Failed to open the log file for writing.")
+            return true
         }
-    } else {
-        do {
-            try logMessage.write(to: logURLValid, atomically: true, encoding: .utf8)
-        } catch {
-            AppLogger.shared.log("Failed to write to the log file: \(error.localizedDescription)")
+
+        if trimmed {
+            let note = "... earlier entries trimmed at the \(maxLogSize / (1024 * 1024)) MB cap\n"
+            trimmed = note.withCString { writeAll(dst, $0, strlen($0)) }
+        }
+        if trimmed {
+            var off = info.st_size - keepOnOverflow
+            let bufSize = 256 * 1024
+            var buf = [UInt8](repeating: 0, count: bufSize)
+            while off < info.st_size {
+                let got = buf.withUnsafeMutableBytes { pread(src, $0.baseAddress, bufSize, off) }
+                if got < 0 {
+                    if errno == EINTR { continue }
+                    trimmed = false
+                    break
+                }
+                if got == 0 { break }
+                if !(buf.withUnsafeBytes { writeAll(dst, $0.baseAddress!, got) }) {
+                    trimmed = false
+                    break
+                }
+                off += off_t(got)
+            }
+        }
+
+        if src >= 0 { close(src) }
+        if dst >= 0 {
+            // A write error can surface only at fsync or close, so check both:
+            // the rename below is what makes this copy authoritative, and it
+            // must not promote an incomplete one.
+            if fsync(dst) != 0 { trimmed = false }
+            if close(dst) != 0 { trimmed = false }
+        }
+
+        if trimmed, rename(tmpURL.path, logURLValid.path) == 0 {
+            // The original is gone only once the replacement is complete.
+        } else {
+            AppLogger.shared.log("Failed to trim the log file, errno=\(errno); leaving it untrimmed")
+            unlink(tmpURL.path)
         }
     }
-    
+
+    let fd = open(logURLValid.path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+    if fd >= 0 {
+        _ = logMessage.withCString { write(fd, $0, strlen($0)) }
+        close(fd)
+    } else {
+        AppLogger.shared.log("Failed to open the log file for writing, errno=\(errno)")
+    }
+
     if let logPath = logURL?.path {
         success = NetBirdSDKInitializeLog(loglevel, logPath, &error)
     }
