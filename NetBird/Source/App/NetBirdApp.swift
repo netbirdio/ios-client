@@ -368,7 +368,7 @@ struct NetBirdApp: App {
         let context = AppActionContext(
             profiles: ProfileManager.shared.listProfiles(),
             profilesManaged: viewModel.mdmRestrictions.features.disableProfiles,
-            loginInProgress: viewModel.networkExtensionAdapter.showBrowser
+            loginInProgress: viewModel.networkExtensionAdapter.loginInProgress
         )
         switch AppActionResolution.resolve(action, in: context) {
         case .switchProfile(let id):
