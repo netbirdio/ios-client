@@ -65,4 +65,15 @@ final class ExitNodeSelectionTests: XCTestCase {
         let both = [route("a", "0.0.0.0/0", selected: true), route("b", "::/0", selected: true), route("c", "0.0.0.0/0")]
         XCTAssertEqual(try ExitNodeSelection.plan(routes: both, target: "c"), .init(deselect: ["a", "b"], select: "c"))
     }
+
+    // MARK: - Tunnel reply
+
+    /// PacketTunnelProvider answers "GetRoutes" with a property list.
+    func testProviderReplyIsReadAsPropertyList() throws {
+        let reply = try PropertyListEncoder().encode(
+            RoutesSelectionDetails(all: false, append: false, routeSelectionInfo: routes)
+        )
+
+        XCTAssertEqual(try RoutesSelectionDetails(providerReply: reply).routeSelectionInfo, routes)
+    }
 }

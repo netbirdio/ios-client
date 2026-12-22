@@ -46,6 +46,14 @@ struct RoutesSelectionDetails: Codable {
     var routeSelectionInfo: [RoutesSelectionInfo]
 }
 
+extension RoutesSelectionDetails {
+    /// Reads the tunnel provider's reply to "GetRoutes", which
+    /// PacketTunnelProvider encodes as a property list.
+    init(providerReply: Data) throws {
+        self = try PropertyListDecoder().decode(Self.self, from: providerReply)
+    }
+}
+
 class RoutesSelectionInfo: ObservableObject, Codable, Identifiable {
     var id: UUID
     var name: String
