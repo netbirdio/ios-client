@@ -107,7 +107,7 @@ enum VPNIntentHelpers {
         guard let reply = try await sendMessage("GetRoutes", manager: manager) else {
             throw MessageError.noReply
         }
-        let routes = try JSONDecoder().decode(RoutesSelectionDetails.self, from: reply).routeSelectionInfo
+        let routes = try RoutesSelectionDetails(providerReply: reply).routeSelectionInfo
         defaults?.set(ExitNodeSelection.exitNodes(in: routes).map(\.name), forKey: WidgetConstants.keyExitNodes)
         return routes
     }
