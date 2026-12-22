@@ -16,6 +16,13 @@ enum AppAction: Equatable {
     /// A route name, or nil to stop using an exit node.
     case setExitNode(name: String?)
     case showPeers
+
+    /// Whether the action is checked against the network map, which is empty
+    /// after a cold launch until the tunnel has answered.
+    var needsRoutes: Bool {
+        if case .setExitNode = self { return true }
+        return false
+    }
 }
 
 /// The app state an `AppAction` is resolved against.
@@ -113,6 +120,9 @@ final class AppActionInbox {
             }
         }
     }
+
+    /// The waiting action, left in place.
+    var next: AppAction? { pending?.action }
 
     /// Hands the waiting action, if any, to the activation path.
     func take() -> (action: AppAction, completion: Completion)? {

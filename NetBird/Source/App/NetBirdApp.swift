@@ -317,8 +317,8 @@ struct NetBirdApp: App {
                 pendingURL = nil
                 handleWidgetURL(url, viewModel: viewModel)
             }
-            if let pending = AppActionInbox.shared.take() {
-                pending.completion(handleAppAction(pending.action, viewModel: viewModel))
+            if AppActionInbox.shared.next?.needsRoutes == false {
+                runPendingAppAction(viewModel: viewModel)
             }
             #endif
             viewModel.checkExtensionState()
@@ -334,6 +334,18 @@ struct NetBirdApp: App {
             viewModel.refreshMDMRestrictions()
             #endif
             viewModel.startPollingDetails()
+            #if os(iOS)
+            // Last, since it can wait for the tunnel. The action stays in the inbox until
+            // then: an activation that ends here leaves it to the next one.
+            if AppActionInbox.shared.next?.needsRoutes == true {
+                var routesRead = true
+                if viewModel.vpnDisplayState == .connected {
+                    routesRead = await viewModel.routeViewModel.refreshRoutes()
+                }
+                guard isAppActive, !Task.isCancelled else { return }
+                runPendingAppAction(viewModel: viewModel, routesRead: routesRead)
+            }
+            #endif
         }
     }
 
@@ -378,6 +390,17 @@ struct NetBirdApp: App {
             viewModel.close()
         case .none:
             break
+        }
+    }
+
+    /// - Parameter routesRead: false when the tunnel did not answer the route read, so
+    ///   the cached routes say nothing about an action that needs them.
+    private func runPendingAppAction(viewModel: ViewModel, routesRead: Bool = true) {
+        guard let pending = AppActionInbox.shared.take() else { return }
+        if pending.action.needsRoutes && !routesRead {
+            pending.completion(.failure(AppActionError(String(localized: "NetBird VPN did not answer."))))
+        } else {
+            pending.completion(handleAppAction(pending.action, viewModel: viewModel))
         }
     }
 
