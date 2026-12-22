@@ -188,6 +188,10 @@ class ProfileManager {
 #if os(iOS)
     // MARK: - Mutating Operations (iOS only — profiles UI is iOS only)
 
+    /// Posted on the caller's thread, the main thread in the app, after the
+    /// active profile changed.
+    static let profilesDidChange = Notification.Name("io.netbird.profilesDidChange")
+
     /// Adds a new profile and returns it. The returned profile carries the
     /// freshly generated ID, which callers must use for all follow-up
     /// operations (the ID is NOT the display name).
@@ -205,6 +209,7 @@ class ProfileManager {
         // Widget, Control Center and Shortcut starts would otherwise keep
         // starting the profile the app last connected, until it connects again.
         Preferences.updateWidgetProfilePaths(configPath: activeConfigPath(), statePath: activeStatePath())
+        NotificationCenter.default.post(name: Self.profilesDidChange, object: nil)
     }
 
     /// Renames a profile's display name. The on-disk ID is unchanged.

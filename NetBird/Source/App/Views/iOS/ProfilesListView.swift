@@ -60,6 +60,10 @@ struct ProfilesListView: View {
             viewModel.refreshMDMRestrictions()
             loadProfiles()
         }
+        .onReceive(NotificationCenter.default.publisher(for: ProfileManager.profilesDidChange)) { _ in
+            // A shortcut can switch the profile while this list is open.
+            loadProfiles()
+        }
         .sheet(isPresented: $showAddSheet) {
             AddProfileSheet {
                 loadProfiles()
@@ -263,7 +267,6 @@ struct ProfilesListView: View {
     private func switchToProfile(_ profile: Profile) {
         do {
             try viewModel.switchProfile(toID: profile.id)
-            loadProfiles()
         } catch {
             errorMessage = error.localizedDescription
             showErrorAlert = true
