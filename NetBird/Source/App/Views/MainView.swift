@@ -163,6 +163,13 @@ struct iOSMainView: View {
         }
     }
 
+    /// Opens the Peers tab for the "Show Peers" quick action.
+    private func showPeersIfRequested() {
+        guard viewModel.showPeersRequested else { return }
+        selectedTab = 1
+        viewModel.showPeersRequested = false
+    }
+
     private var mainContent: some View {
         ZStack {
             TabView(selection: $selectedTab) {
@@ -235,8 +242,12 @@ struct iOSMainView: View {
                     selectedTab = 0
                 }
             }
-            .onChange(of: viewModel.showPeersRequested) { requested in
-                if requested { selectedTab = 1; viewModel.showPeersRequested = false }
+            .onChange(of: viewModel.showPeersRequested) { _ in
+                showPeersIfRequested()
+            }
+            .onAppear {
+                // Requested during the onboarding, when there was no tab to show.
+                showPeersIfRequested()
             }
             .onChange(of: viewModel.showSettingsRejectedAlert) { show in
                 if show { activeAlert = .settingsRejected; viewModel.showSettingsRejectedAlert = false }
