@@ -188,8 +188,8 @@ class ProfileManager {
 #if os(iOS)
     // MARK: - Mutating Operations (iOS only — profiles UI is iOS only)
 
-    /// Posted on the caller's thread, the main thread in the app, after the
-    /// active profile changed.
+    /// Posted on the caller's thread, the main thread in the app, after a
+    /// profile was added, renamed or removed, or the active one changed.
     static let profilesDidChange = Notification.Name("io.netbird.profilesDidChange")
 
     /// Adds a new profile and returns it. The returned profile carries the
@@ -200,6 +200,7 @@ class ProfileManager {
         // gomobile maps (*Profile, error) to a non-optional throwing call: a
         // failure surfaces as a thrown error, not a nil return.
         let p = try go.addProfile(name)
+        NotificationCenter.default.post(name: Self.profilesDidChange, object: nil)
         return Profile(id: p.id_, name: p.name, email: p.email, isActive: false)
     }
 
@@ -215,12 +216,14 @@ class ProfileManager {
     /// Renames a profile's display name. The on-disk ID is unchanged.
     func renameProfile(id: String, to newName: String) throws {
         try go.renameProfile(id, newName: newName)
+        NotificationCenter.default.post(name: Self.profilesDidChange, object: nil)
     }
 
     /// Removes a profile. Cannot remove the default or the active profile.
     func removeProfile(id: String) throws {
         try go.removeProfile(id)
         ProfileConnectionCache().remove(forID: id)
+        NotificationCenter.default.post(name: Self.profilesDidChange, object: nil)
     }
 
     /// Clears authentication for a profile, forcing re-login. The management
