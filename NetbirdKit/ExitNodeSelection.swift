@@ -52,3 +52,32 @@ enum ExitNodeSelection {
         return Plan(deselect: others, select: node.selected ? nil : node.name)
     }
 }
+
+/// What the Shortcuts picker offers: an exit node, or none. Its identifier is
+/// saved in the user's shortcuts. A route can have any name, so the two kinds
+/// carry different prefixes and no route name can be read as "None".
+struct ExitNodeChoice: Equatable {
+    private static let noneIdentifier = "none"
+    private static let routePrefix = "route:"
+
+    /// The route's name, or nil for no exit node.
+    let routeName: String?
+
+    init(routeName: String?) {
+        self.routeName = routeName
+    }
+
+    init?(identifier: String) {
+        if identifier == Self.noneIdentifier {
+            routeName = nil
+        } else if identifier.hasPrefix(Self.routePrefix) {
+            routeName = String(identifier.dropFirst(Self.routePrefix.count))
+        } else {
+            return nil
+        }
+    }
+
+    var identifier: String {
+        routeName.map { Self.routePrefix + $0 } ?? Self.noneIdentifier
+    }
+}

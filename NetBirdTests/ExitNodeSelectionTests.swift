@@ -76,4 +76,23 @@ final class ExitNodeSelectionTests: XCTestCase {
 
         XCTAssertEqual(try RoutesSelectionDetails(providerReply: reply).routeSelectionInfo, routes)
     }
+
+    // MARK: - Shortcuts choice
+
+    func testChoiceIdentifiersRoundTrip() {
+        // Routes named like an identifier of "None" stay routes.
+        for name in [nil, "home", "", "none", "route:home", "io.netbird.exitNode.none"] {
+            let choice = ExitNodeChoice(routeName: name)
+            XCTAssertEqual(ExitNodeChoice(identifier: choice.identifier), choice)
+        }
+    }
+
+    func testNoRouteNameSharesTheIdentifierOfNone() {
+        let none = ExitNodeChoice(routeName: nil).identifier
+        XCTAssertNotEqual(ExitNodeChoice(routeName: none).identifier, none)
+    }
+
+    func testUnknownChoiceIdentifierIsRejected() {
+        XCTAssertNil(ExitNodeChoice(identifier: "home"))
+    }
 }

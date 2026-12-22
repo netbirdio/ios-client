@@ -2,22 +2,33 @@ import AppIntents
 import NetworkExtension
 
 /// An exit node as the Shortcuts app shows it: a route of the network map that
-/// covers all traffic, or "None" for no exit node. The id is the route's name,
-/// the identifier the tunnel's Select/Deselect messages take.
+/// covers all traffic, or "None" for no exit node. The route's name is the
+/// identifier the tunnel's Select/Deselect messages take; `ExitNodeChoice`
+/// turns it into the id Shortcuts saves.
 @available(iOS 16.0, *)
 struct ExitNodeEntity: AppEntity {
-    static let noneID = "io.netbird.exitNode.none"
-    static let none = ExitNodeEntity(id: noneID)
+    static let none = ExitNodeEntity(routeName: nil)
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Exit Node"
     static var defaultQuery = ExitNodeQuery()
 
-    var id: String
+    let choice: ExitNodeChoice
 
-    var isNone: Bool { id == Self.noneID }
+    var id: String { choice.identifier }
+    /// Nil for "None".
+    var routeName: String? { choice.routeName }
+
+    init(routeName: String?) {
+        choice = ExitNodeChoice(routeName: routeName)
+    }
+
+    init?(id: String) {
+        guard let choice = ExitNodeChoice(identifier: id) else { return nil }
+        self.choice = choice
+    }
 
     var displayRepresentation: DisplayRepresentation {
-        isNone ? "None" : DisplayRepresentation(title: "\(id)")
+        routeName.map { DisplayRepresentation(title: "\($0)") } ?? "None"
     }
 }
 
@@ -25,8 +36,8 @@ struct ExitNodeEntity: AppEntity {
 struct ExitNodeQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [ExitNodeEntity] {
         // A saved shortcut must keep resolving while the tunnel is down, so the
-        // id is taken as is; SetExitNodeIntent checks it against the live map.
-        identifiers.map(ExitNodeEntity.init(id:))
+        // name is taken as is; SetExitNodeIntent checks it against the live map.
+        identifiers.compactMap(ExitNodeEntity.init(id:))
     }
 
     func suggestedEntities() async throws -> [ExitNodeEntity] {
@@ -36,7 +47,7 @@ struct ExitNodeQuery: EntityQuery {
            let routes = try? await VPNIntentHelpers.routes(manager: manager) {
             names = ExitNodeSelection.exitNodes(in: routes).map(\.name)
         }
-        return [.none] + names.map(ExitNodeEntity.init(id:))
+        return [.none] + names.map { ExitNodeEntity(routeName: $0) }
     }
 }
 
@@ -66,7 +77,7 @@ struct SetExitNodeIntent: AppIntent {
             return .result(dialog: "Connect NetBird VPN to change the exit node.")
         }
 
-        let target = exitNode.isNone ? nil : exitNode.id
+        let target = exitNode.routeName
         let routes = try await VPNIntentHelpers.routes(manager: manager)
         let plan: ExitNodeSelection.Plan
         do {
@@ -113,6 +124,6 @@ struct GetExitNodeIntent: AppIntent {
         guard let node = ExitNodeSelection.selected(in: try await VPNIntentHelpers.routes(manager: manager)) else {
             return .result(value: .none, dialog: "No exit node is in use.")
         }
-        return .result(value: ExitNodeEntity(id: node.name), dialog: "The exit node is \(node.name).")
+        return .result(value: ExitNodeEntity(routeName: node.name), dialog: "The exit node is \(node.name).")
     }
 }
