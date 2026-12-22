@@ -35,6 +35,11 @@ struct GlobalConstants {
     // start the tunnel without the main app running (mirrors WidgetConstants).
     static let keyWidgetActiveConfigPath = "netbird.widget.activeConfigPath"
     static let keyWidgetActiveStatePath  = "netbird.widget.activeStatePath"
+    // Shortcuts exit node actions (mirrors WidgetConstants). The extension that
+    // runs them cannot evaluate the MDM policy, so the app passes on the one
+    // gate they need, and the last exit node names it saw for the picker.
+    static let keyWidgetNetworksManaged = "netbird.widget.networksManaged"
+    static let keyWidgetExitNodes = "netbird.widget.exitNodes"
 
     /// startVPNTunnel(options:) key. Set by the main app when it has just verified the
     /// login state itself (its own isLoginRequired() check, or a login it just completed),

@@ -1005,6 +1005,12 @@ class ViewModel: ObservableObject {
         // screens appearing and the foreground timer in one place.
         MDMPolicyFetcher.mirrorToAppGroup()
         let snapshot = MDMRestrictions.current()
+        #if os(iOS)
+        // The Shortcuts exit node actions run in the widget extension, which
+        // cannot evaluate the policy.
+        Preferences.sharedUserDefaults()?.set(snapshot.features.disableNetworks,
+                                              forKey: GlobalConstants.keyWidgetNetworksManaged)
+        #endif
         // Equatable guards against republishing an identical snapshot and
         // redrawing every settings screen on unrelated UserDefaults writes.
         guard snapshot != mdmRestrictions else { return }
@@ -1146,6 +1152,30 @@ class ViewModel: ObservableObject {
         // Sync @Published properties with reloaded config values
         loadRosenpassSettings()
     }
+
+    #if os(iOS)
+    /// Disconnects and makes `id` the active profile. Shared by the profile
+    /// list and by actions from outside the app (Shortcuts).
+    func switchProfile(toID id: String) throws {
+        // Re-read first: a policy that arrived while a confirmation was open
+        // would otherwise disconnect the user here and only then have the
+        // switch rejected by the Go manager.
+        refreshMDMRestrictions()
+        guard !mdmRestrictions.features.disableProfiles else {
+            throw AppActionError(String(localized: "Profile management is disabled by your organization."))
+        }
+
+        performClose()
+
+        try ProfileManager.shared.switchProfile(id: id)
+        switchConnectionInfo(toID: id)
+        reloadConfiguration()
+        activeProfileName = ProfileManager.shared.getActiveProfileName()
+        if let url = ProfileManager.shared.managementURL(forID: id) {
+            Preferences.saveManagementURL(url)
+        }
+    }
+    #endif
 
     /// Switches connection display data to the given profile's cached values.
     /// Call this when switching profiles so the new profile's last known info is shown immediately.

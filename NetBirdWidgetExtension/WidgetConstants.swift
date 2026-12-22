@@ -18,6 +18,11 @@ enum WidgetConstants {
     // them to startVPNTunnel(options:) without the main app being in-process.
     static let keyActiveConfigPath = "netbird.widget.activeConfigPath"
     static let keyActiveStatePath  = "netbird.widget.activeStatePath"
+    // Written by the main app: whether MDM manages networks (exit nodes), and
+    // the exit node names last seen, for the Shortcuts picker while the
+    // tunnel is down.
+    static let keyNetworksManaged = "netbird.widget.networksManaged"
+    static let keyExitNodes = "netbird.widget.exitNodes"
 
     static let pollInterval: TimeInterval = 0.3
     static let pollTimeout: TimeInterval = 5.0
