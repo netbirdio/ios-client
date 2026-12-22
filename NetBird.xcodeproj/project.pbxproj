@@ -247,6 +247,7 @@
 		CC0004012F30000400000001 /* AppActionResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0004002F30000400000001 /* AppActionResolutionTests.swift */; };
 		CC0005012F30000500000001 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0005002F30000500000001 /* QuickActions.swift */; };
 		CC0006012F30000600000001 /* QuickActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0006002F30000600000001 /* QuickActionTests.swift */; };
+		CC0007012F30000700000001 /* RouteRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0007002F30000700000001 /* RouteRefreshTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -465,6 +466,7 @@
 		CC0004002F30000400000001 /* AppActionResolutionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppActionResolutionTests.swift; sourceTree = "<group>"; };
 		CC0005002F30000500000001 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
 		CC0006002F30000600000001 /* QuickActionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuickActionTests.swift; sourceTree = "<group>"; };
+		CC0007002F30000700000001 /* RouteRefreshTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RouteRefreshTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -830,6 +832,7 @@
 				CC0003002F30000300000001 /* ExitNodeSelectionTests.swift */,
 				CC0004002F30000400000001 /* AppActionResolutionTests.swift */,
 				CC0006002F30000600000001 /* QuickActionTests.swift */,
+				CC0007002F30000700000001 /* RouteRefreshTests.swift */,
 			);
 			path = NetBirdTests;
 			sourceTree = "<group>";
@@ -1392,6 +1395,7 @@
 				CC0003012F30000300000001 /* ExitNodeSelectionTests.swift in Sources */,
 				CC0004012F30000400000001 /* AppActionResolutionTests.swift in Sources */,
 				CC0006012F30000600000001 /* QuickActionTests.swift in Sources */,
+				CC0007012F30000700000001 /* RouteRefreshTests.swift in Sources */,
 				E2A000042F90000100000001 /* NetworkReconnectionStateTests.swift in Sources */,
 				E2A000092F90000100000001 /* NetworkSettingsLogLineTests.swift in Sources */,
 				AA0011012F22001100000001 /* MDMBridgeIntegrationTests.swift in Sources */,
