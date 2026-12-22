@@ -301,9 +301,11 @@ class ViewModel: ObservableObject {
 
         #if os(iOS)
         // The Home Screen quick actions follow the connection, the exit nodes,
-        // the profile and the policy. Debounced: a connect moves through
+        // the profiles and the policy. Debounced: a connect moves through
         // several of these within a second.
         Publishers.CombineLatest4($vpnDisplayState, routeViewModel.$routeInfo, $activeProfileName, $mdmRestrictions)
+            .map { _ in () }
+            .merge(with: NotificationCenter.default.publisher(for: ProfileManager.profilesDidChange).map { _ in () })
             .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.updateQuickActions() }
             .store(in: &cancellables)

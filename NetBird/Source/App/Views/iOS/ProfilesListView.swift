@@ -61,7 +61,7 @@ struct ProfilesListView: View {
             loadProfiles()
         }
         .onReceive(NotificationCenter.default.publisher(for: ProfileManager.profilesDidChange)) { _ in
-            // A shortcut can switch the profile while this list is open.
+            // A shortcut or quick action can switch the profile while this list is open.
             loadProfiles()
         }
         .sheet(isPresented: $showAddSheet) {
@@ -276,7 +276,6 @@ struct ProfilesListView: View {
     private func removeProfile(_ profile: Profile) {
         do {
             try ProfileManager.shared.removeProfile(id: profile.id)
-            loadProfiles()
         } catch {
             errorMessage = error.localizedDescription
             showErrorAlert = true
