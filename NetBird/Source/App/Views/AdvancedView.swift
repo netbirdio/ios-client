@@ -23,9 +23,9 @@ struct AdvancedView: View {
     }
 
     /// ML-KEM and Rosenpass cannot run together: the one a policy turns on
-    /// holds the other off, whatever this profile says.
+    /// holds the other off, whatever this profile says. ML-KEM wins when both are.
     private var mlkemExcluded: Bool {
-        viewModel.mdmRestrictions.mdm.rosenpassForcedOn
+        viewModel.mdmRestrictions.mdm.rosenpassKeepsMLKEMOff
     }
 
     private var rosenpassExcluded: Bool {

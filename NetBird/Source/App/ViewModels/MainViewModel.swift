@@ -1219,13 +1219,13 @@ class ViewModel: ObservableObject {
     }
 
     private var mlkemManaged: Bool {
-        mdmRestrictions.mdm.mlkemEnabled || mdmRestrictions.mdm.rosenpassForcedOn
+        mdmRestrictions.mdm.mlkemEnabled || mdmRestrictions.mdm.rosenpassKeepsMLKEMOff
             || mdmRestrictions.features.disableUpdateSettings
     }
 
     private var mlkemStrictManaged: Bool {
         mdmRestrictions.mdm.mlkemStrict || mdmRestrictions.mdm.mlkemForcedOff
-            || mdmRestrictions.mdm.rosenpassForcedOn || mdmRestrictions.features.disableUpdateSettings
+            || mdmRestrictions.mdm.rosenpassKeepsMLKEMOff || mdmRestrictions.features.disableUpdateSettings
     }
 
     private var rosenpassManaged: Bool {

@@ -55,6 +55,10 @@ struct MDMRestrictions: Equatable {
         /// True when the policy manages Rosenpass and keeps it off.
         var rosenpassForcedOff: Bool { rosenpassEnabled && !rosenpassForcedOn }
 
+        /// True when the policy forces Rosenpass on and leaves ML-KEM unmanaged:
+        /// the engine then keeps ML-KEM off. A policy forcing both on runs ML-KEM.
+        var rosenpassKeepsMLKEMOff: Bool { rosenpassForcedOn && !mlkemEnabled }
+
         /// True when a management URL is enforced by policy.
         var managesManagementURL: Bool { !managementURL.isEmpty }
 

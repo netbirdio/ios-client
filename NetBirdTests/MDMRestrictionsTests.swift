@@ -192,4 +192,17 @@ final class MDMRestrictionsTests: XCTestCase {
         XCTAssertFalse(MDMRestrictions.empty.mdm.mlkemForcedOff)
         XCTAssertFalse(MDMRestrictions.empty.mdm.rosenpassForcedOff)
     }
+
+    /// The engine keeps ML-KEM off under a Rosenpass policy only when the policy
+    /// leaves ML-KEM alone; forcing both on runs ML-KEM.
+    func testRosenpassKeepsMLKEMOffOnlyWhenMLKEMIsUnmanaged() {
+        let rosenpassOnly = MDMRestrictions.decode(#"{"mdm":{"rosenpassEnabled":true,"rosenpassForcedOn":true}}"#)
+        XCTAssertTrue(rosenpassOnly.mdm.rosenpassKeepsMLKEMOff)
+
+        let both = MDMRestrictions.decode(
+            #"{"mdm":{"rosenpassEnabled":true,"rosenpassForcedOn":true,"mlkemEnabled":true,"mlkemForcedOn":true}}"#)
+        XCTAssertFalse(both.mdm.rosenpassKeepsMLKEMOff, "a policy forcing both on runs ML-KEM")
+
+        XCTAssertFalse(MDMRestrictions.empty.mdm.rosenpassKeepsMLKEMOff)
+    }
 }
