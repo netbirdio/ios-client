@@ -399,13 +399,17 @@ class PacketTunnelProviderSettingsManager {
     }
 
     /// Builds the settings from the current inputs. Caller holds `stateLock`.
-    private func createTunnelSettingsLocked() -> NEPacketTunnelNetworkSettings? {
+    func createTunnelSettingsLocked() -> NEPacketTunnelNetworkSettings? {
         if let interfaceIP = interfaceIP {
             if let (ipAddress, subnetMask) = extractIPAddressAndSubnet(from: interfaceIP) {
                 let tunnelNetworkSettings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: ipAddress)
                 let ipv4Settings = NEIPv4Settings(addresses: [ipAddress], subnetMasks: [subnetMask])
                 
-                ipv4Settings.includedRoutes = [ NEIPv4Route(destinationAddress: ipAddress, subnetMask: subnetMask) ]
+                // The route is the network, not the host address in it. An app update can leave
+                // the old utun behind, and a host-form route then stays on it: the next tunnel
+                // fails to add its own ("File exists") and app traffic goes to the dead utun.
+                let networkAddress = subtractSubnetMask(from: ipAddress, subnetMask: subnetMask) ?? ipAddress
+                ipv4Settings.includedRoutes = [ NEIPv4Route(destinationAddress: networkAddress, subnetMask: subnetMask) ]
                 
                 if self.ipv4Routes != nil {
                     ipv4Settings.includedRoutes = self.ipv4Routes
