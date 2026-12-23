@@ -127,8 +127,8 @@ struct TVSettingsView: View {
 
                             TVSettingsToggleRow(
                                 icon: "lock.shield.fill",
-                                title: "ML-KEM",
-                                subtitle: subtitle("Post-quantum key exchange; cannot run together with Rosenpass",
+                                title: String(localized: "ML-KEM"),
+                                subtitle: subtitle(String(localized: "Post-quantum key exchange; cannot run together with Rosenpass"),
                                                    managed: mlkemLocked),
                                 isOn: Binding(
                                     get: { !mlkemExcluded && viewModel.mlkemEnabled },
@@ -141,8 +141,8 @@ struct TVSettingsView: View {
 
                             TVSettingsToggleRow(
                                 icon: "lock.shield",
-                                title: "ML-KEM Strict",
-                                subtitle: subtitle("Block peers without a post-quantum key",
+                                title: String(localized: "ML-KEM Strict"),
+                                subtitle: subtitle(String(localized: "Block peers without a post-quantum key"),
                                                    managed: mlkemStrictLocked),
                                 isOn: Binding(
                                     get: { !mlkemExcluded && viewModel.mlkemStrict },

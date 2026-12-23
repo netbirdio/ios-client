@@ -519,6 +519,70 @@
         }
       }
     },
+    "Adds a post-quantum key exchange (ML-KEM-1024) to connections with other peers. Cannot run together with Rosenpass." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügt den Verbindungen zu anderen Peers einen Post-Quanten-Schlüsselaustausch (ML-KEM-1024) hinzu. Kann nicht zusammen mit Rosenpass verwendet werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade un intercambio de claves poscuántico (ML-KEM-1024) a las conexiones con otros peers. No se puede usar junto con Rosenpass."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoute un échange de clés post-quantique (ML-KEM-1024) aux connexions avec les autres pairs. Ne peut pas être utilisé avec Rosenpass."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kvantumbiztos kulcscserét (ML-KEM-1024) ad a többi peerrel létesített kapcsolatokhoz. Nem használható együtt a Rosenpass-szal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiunge uno scambio di chiavi post-quantistico (ML-KEM-1024) alle connessioni con gli altri peer. Non può essere usato insieme a Rosenpass."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "他のピアとの接続にポスト量子鍵交換 (ML-KEM-1024) を追加します。Rosenpass と同時には使用できません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adiciona uma troca de chaves pós-quântica (ML-KEM-1024) às ligações com outros peers. Não pode ser usado em conjunto com o Rosenpass."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляет постквантовый обмен ключами (ML-KEM-1024) к соединениям с другими пирами. Нельзя использовать вместе с Rosenpass."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додає постквантовий обмін ключами (ML-KEM-1024) до з'єднань з іншими пірами. Не можна використовувати разом із Rosenpass."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为与其他对等节点的连接添加后量子密钥交换 (ML-KEM-1024)。不能与 Rosenpass 同时使用。"
+          }
+        }
+      }
+    },
     "Advanced" : {
       "localizations" : {
         "de" : {
@@ -1219,6 +1283,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "候选（本地/远程）"
+          }
+        }
+      }
+    },
+    "Cannot run together with ML-KEM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kann nicht zusammen mit ML-KEM verwendet werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede usar junto con ML-KEM."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne peut pas être utilisé avec ML-KEM."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nem használható együtt az ML-KEM-mel."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non può essere usato insieme a ML-KEM."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM と同時には使用できません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não pode ser usado em conjunto com o ML-KEM."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нельзя использовать вместе с ML-KEM."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не можна використовувати разом із ML-KEM."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不能与 ML-KEM 同时使用。"
           }
         }
       }
@@ -3977,6 +4105,70 @@
         }
       }
     },
+    "Enable ML-KEM" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM aktivieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habilitar ML-KEM"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer ML-KEM"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM engedélyezése"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abilita ML-KEM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM を有効にする"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativar ML-KEM"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить ML-KEM"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увімкнути ML-KEM"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启用 ML-KEM"
+          }
+        }
+      }
+    },
     "Enable Rosenpass" : {
       "localizations" : {
         "de" : {
@@ -6405,6 +6597,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已应用 MDM 策略"
+          }
+        }
+      }
+    },
+    "ML-KEM" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ML-KEM"
           }
         }
       }
@@ -10565,6 +10821,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "状态"
+          }
+        }
+      }
+    },
+    "Strict mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strikter Modus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo estricto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode strict"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szigorú mód"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modalità rigorosa"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "厳格モード"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo estrito"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Строгий режим"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Суворий режим"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "严格模式"
+          }
+        }
+      }
+    },
+    "Strict mode blocks traffic to a peer until the post-quantum key is established. Peers without ML-KEM become unreachable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der strikte Modus blockiert den Verkehr zu einem Peer, bis der Post-Quanten-Schlüssel ausgehandelt ist. Peers ohne ML-KEM sind nicht mehr erreichbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modo estricto bloquea el tráfico hacia un peer hasta que se establezca la clave poscuántica. Los peers sin ML-KEM dejan de ser accesibles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mode strict bloque le trafic vers un pair tant que la clé post-quantique n’est pas établie. Les pairs sans ML-KEM deviennent injoignables."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A szigorú mód blokkolja a forgalmat egy peer felé, amíg a kvantumbiztos kulcs létre nem jön. Az ML-KEM nélküli peerek elérhetetlenné válnak."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La modalità rigorosa blocca il traffico verso un peer finché la chiave post-quantistica non è stabilita. I peer senza ML-KEM diventano irraggiungibili."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "厳格モードでは、ポスト量子鍵が確立されるまでピアへの通信をブロックします。ML-KEM を使用していないピアには到達できなくなります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O modo estrito bloqueia o tráfego para um peer até que a chave pós-quântica esteja estabelecida. Os peers sem ML-KEM ficam inacessíveis."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Строгий режим блокирует трафик к пиру, пока не установлен постквантовый ключ. Пиры без ML-KEM становятся недоступны."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Суворий режим блокує трафік до піра, доки не встановлено постквантовий ключ. Піри без ML-KEM стають недоступними."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "严格模式会在后量子密钥建立之前阻止发往对等节点的流量。未启用 ML-KEM 的对等节点将无法访问。"
           }
         }
       }
