@@ -1110,6 +1110,7 @@ class ViewModel: ObservableObject {
         // Update @Published property for immediate UI feedback
         self.rosenpassEnabled = enabled
 
+        let before = encryptionSnapshot()
         // Persist to storage (on tvOS this writes directly to config JSON)
         configProvider.rosenpassEnabled = enabled
         // The engine skips Rosenpass while ML-KEM runs, so turning Rosenpass on
@@ -1122,6 +1123,8 @@ class ViewModel: ObservableObject {
         }
         if !commitSettings() {
             print("Failed to update rosenpass settings")
+            restoreEncryption(before)
+            loadRosenpassSettings()
         }
         loadMLKEMSettings()
 
