@@ -52,13 +52,13 @@ struct PeerListHeader: View {
                 }
                 
                 Button(action: { self.peerViewModel.selectionFilter = "Connected" }) {
-                    Text("Connected")
+                    Text(String(localized: "peer.filter.connected", defaultValue: "Connected"))
                 }
                 Button(action: { self.peerViewModel.selectionFilter = "Connecting" }) {
-                    Text("Connecting")
+                    Text(String(localized: "peer.filter.connecting", defaultValue: "Connecting"))
                 }
                 Button(action: { self.peerViewModel.selectionFilter = "Idle" }) {
-                    Text("Idle")
+                    Text(String(localized: "peer.filter.idle", defaultValue: "Idle"))
                 }
                 
             } label: {

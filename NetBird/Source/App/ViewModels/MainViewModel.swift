@@ -667,6 +667,10 @@ class ViewModel: ObservableObject {
         userDefaults?.set(statusString, forKey: GlobalConstants.keyWidgetVPNStatus)
         userDefaults?.set(ip, forKey: GlobalConstants.keyWidgetIP)
         userDefaults?.set(fqdn, forKey: GlobalConstants.keyWidgetFQDN)
+        reloadWidgets()
+    }
+
+    private func reloadWidgets() {
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadControls(ofKind: "io.netbird.vpn.control")
@@ -891,7 +895,7 @@ class ViewModel: ObservableObject {
         guard !mdmRestrictions.mdm.managesManagementURL,
               !mdmRestrictions.features.disableUpdateSettings else {
             AppLogger.shared.log("MDM: refusing to reset for a server change while the server is managed")
-            settingsRejectedMessage = "The server for this device is set by your organization."
+            settingsRejectedMessage = String(localized: "The server for this device is set by your organization.")
             showSettingsRejectedAlert = true
             return
         }
@@ -988,7 +992,7 @@ class ViewModel: ObservableObject {
             settingsRejectedMessage = managed
         } else {
             settingsRejectedMessage = reason.isEmpty
-                ? "The setting could not be saved."
+                ? String(localized: "The setting could not be saved.")
                 : reason
         }
         showSettingsRejectedAlert = true
@@ -1332,7 +1336,7 @@ class ViewModel: ObservableObject {
         guard !remoteJobsForbiddenByPolicy else {
             AppLogger.shared.log("MDM: refusing to change remote debug bundles while the setting is managed")
             self.remoteJobsAllowed = configProvider.remoteJobsAllowed
-            settingsRejectedMessage = "This setting is managed by your organization and cannot be changed."
+            settingsRejectedMessage = String(localized: "This setting is managed by your organization and cannot be changed.")
             showSettingsRejectedAlert = true
             return
         }
@@ -1416,6 +1420,13 @@ class ViewModel: ObservableObject {
         networkExtensionAdapter.setOnDemandEnabled(isEnabled) { [weak self] result in
             switch result {
             case .applied, .deferred:
+                #if os(iOS)
+                // The widget opens the app to disconnect while On Demand is armed,
+                // and reads that from the VPN profile only when it redraws.
+                DispatchQueue.main.async {
+                    self?.reloadWidgets()
+                }
+                #endif
                 completion?(true)
             case .failed(let error):
                 AppLogger.shared.log("On Demand change to \(isEnabled) failed (\(error?.localizedDescription ?? "unknown error")), reverting to \(previous)")
@@ -1516,7 +1527,7 @@ class ViewModel: ObservableObject {
         guard !mdmRestrictions.mdm.managesManagementURL,
               !mdmRestrictions.features.disableUpdateSettings else {
             AppLogger.shared.log("MDM: refusing a server change while the management URL is managed")
-            settingsRejectedMessage = "The server for this device is set by your organization."
+            settingsRejectedMessage = String(localized: "The server for this device is set by your organization.")
             showSettingsRejectedAlert = true
             return
         }
@@ -1612,8 +1623,8 @@ class ViewModel: ObservableObject {
             center.removeDeliveredNotifications(withIdentifiers: [GlobalConstants.notificationLoginRequired])
 
             let content = UNMutableNotificationContent()
-            content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-            content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+            content.title = String(localized: "VPN Disconnected")
+            content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
             content.sound = .default
 
             let request = UNNotificationRequest(
@@ -1701,12 +1712,12 @@ class ViewModel: ObservableObject {
         #if os(iOS)
         guard let configPath = Preferences.configFile(),
               let statePath = Preferences.stateFile() else {
-            return .error(message: "Configuration not available")
+            return .error(message: String(localized: "Configuration not available"))
         }
         let cacheDir = Preferences.cacheDirectory()
         let logPath = AppLogger.getGoLogFileURL()?.path ?? ""
         guard let client = NetBirdSDKNewClient(configPath, statePath, cacheDir, logPath, Device.getName(), Device.getOsVersion(), Device.getOsName(), nil, nil) else {
-            return .error(message: "Failed to initialize client")
+            return .error(message: String(localized: "Failed to initialize client"))
         }
         var sdkError: NSError?
         let key = client.debugBundle(anonymize, anonymizeLevel: NetBirdSDKAnonymizeLevelDefault, error: &sdkError)
@@ -1715,7 +1726,22 @@ class ViewModel: ObservableObject {
         }
         return .done(key: key)
         #else
-        return .error(message: "Not supported on this platform")
+        return .error(message: String(localized: "Not supported on this platform"))
         #endif
+    }
+}
+
+extension ViewModel {
+    var localizedExtensionStateText: String {
+        switch extensionStateText {
+        case "Connected": return String(localized: "vpn.status.connected", defaultValue: "Connected")
+        case "Offline": return String(localized: "Offline")
+        case "No network": return String(localized: "No network")
+        case "Reconnecting...": return String(localized: "Reconnecting...")
+        case "Connecting...": return String(localized: "Connecting...")
+        case "Disconnecting...": return String(localized: "Disconnecting...")
+        case "Disconnected": return String(localized: "vpn.status.disconnected", defaultValue: "Disconnected")
+        default: return extensionStateText
+        }
     }
 }

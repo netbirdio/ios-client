@@ -16,7 +16,7 @@ struct VPNControlProvider: ControlValueProvider {
 
     func currentValue() async throws -> VPNControlState {
         let defaults = UserDefaults(suiteName: WidgetConstants.appGroupSuite)
-        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyLoginRequired) ?? false
+        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyWidgetLoginRequired) ?? false
         let persistedRaw = defaults?.string(forKey: WidgetConstants.keyVPNStatus) ?? ""
         let persisted = WidgetVPNStatus(rawValue: persistedRaw)
 

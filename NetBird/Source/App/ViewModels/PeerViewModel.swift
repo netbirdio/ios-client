@@ -58,3 +58,13 @@ class PeerViewModel: ObservableObject {
 
 }
 
+extension PeerInfo {
+    var localizedConnStatus: String {
+        switch connStatus {
+        case "Connected": return String(localized: "peer.status.connected", defaultValue: "Connected")
+        case "Connecting": return String(localized: "peer.status.connecting", defaultValue: "Connecting")
+        case "Idle": return String(localized: "peer.status.idle", defaultValue: "Idle")
+        default: return connStatus
+        }
+    }
+}

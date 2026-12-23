@@ -11,22 +11,25 @@ struct WidgetActionButton<TransitionContent: View, Label: View>: View {
     let label: (_ isConnected: Bool) -> Label
 
     var body: some View {
-        if entry.loginRequired && !entry.isConnected {
-            // Login required — open the app immediately even during a transitioning
-            // state so the user is never stuck on a spinner waiting for re-auth.
+        switch entry.tapAction {
+        case .openLogin:
             openAppLink(url: WidgetConstants.deepLinkLogin) {
                 label(false)
             }
-        } else if entry.status.isTransitioning {
+        case .progress:
             transitionContent()
-        } else if entry.needsAppSetup && !entry.isConnected {
+        case .openConnect:
             // VPN profile not configured yet — open the app for initial setup.
             openAppLink(url: WidgetConstants.deepLinkConnect) {
                 label(false)
             }
-        } else {
-            Button(intent: ToggleVPNIntent(action: entry.isConnected ? "disconnect" : "connect")) {
-                label(entry.isConnected)
+        case .openDisconnect:
+            openAppLink(url: WidgetConstants.deepLinkDisconnect) {
+                label(true)
+            }
+        case .toggle(let connect):
+            Button(intent: ToggleVPNIntent(action: connect ? "connect" : "disconnect")) {
+                label(!connect)
             }
             .buttonStyle(.plain)
         }

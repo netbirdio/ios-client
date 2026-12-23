@@ -63,33 +63,21 @@ class NetworkChangeListener: NSObject, NetBirdSDKNetworkChangeListenerProtocol {
         }
     }
 
-    func setInterfaceIP(_ p0: String?) {
+    func setInterfaceIP(_ ip: String?, ipv6: String?) {
         callbackQueue.sync {
             guard self.isValid, let tunnelManager = self.tunnelManager else {
                 return
             }
-            guard let validIP = p0, !validIP.isEmpty else {
+            guard let validIP = ip, !validIP.isEmpty else {
                 return
             }
+            // The engine announces both addresses of a session together, with an empty
+            // IPv6 address when the session has none, so a v4-only session never keeps
+            // the previous session's v6 address.
+            let validIPv6 = ipv6.flatMap { $0.isEmpty ? nil : $0 }
             self.interfaceIP = validIP
-            // New engine session boundary: drop the previous session's v6 address. The
-            // engine re-announces it via setInterfaceIPv6 only when the session actually
-            // has one, so a v4-only session must not keep a stale value around.
-            self.interfaceIPv6 = nil
-            tunnelManager.setInterfaceIP(interfaceIP: validIP)
-        }
-    }
-
-    func setInterfaceIPv6(_ p0: String?) {
-        callbackQueue.sync {
-            guard self.isValid, let tunnelManager = self.tunnelManager else {
-                return
-            }
-            guard let validIPv6 = p0, !validIPv6.isEmpty else {
-                return
-            }
             self.interfaceIPv6 = validIPv6
-            tunnelManager.setInterfaceIPv6(interfaceIPv6: validIPv6)
+            tunnelManager.setInterfaceIP(interfaceIP: validIP, interfaceIPv6: validIPv6)
         }
     }
     

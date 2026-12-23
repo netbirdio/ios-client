@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct EmptyTabPlaceholder: View {
-    let message: String
+    let message: LocalizedStringKey
     let learnMoreURL: URL?
 
     var body: some View {

@@ -985,8 +985,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         userDefaults?.synchronize()
 
         let content = UNMutableNotificationContent()
-        content.title = "MDM policy applied"
-        content.body = "NetBird configuration was updated by your IT policy."
+        content.title = String(localized: "MDM policy applied")
+        content.body = String(localized: "NetBird configuration was updated by your IT policy.")
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: GlobalConstants.notificationMDMPolicyApplied,
@@ -1083,6 +1083,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     func signalLoginRequired() {
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         userDefaults?.set(true, forKey: GlobalConstants.keyLoginRequired)
+        userDefaults?.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
         userDefaults?.synchronize()
         AppLogger.shared.log("Login required flag set in shared container")
 
@@ -1096,8 +1097,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // (always .notDetermined), not the containing app's granted permission.
         // Attempt delivery unconditionally and let the system reject if needed.
         let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-        content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+        content.title = String(localized: "VPN Disconnected")
+        content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
         content.sound = .default
 
         // Delayed so the main app process (if backgrounded) can cancel this pending request
@@ -1322,6 +1323,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let defaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         defaults?.set(status, forKey: GlobalConstants.keyWidgetVPNStatus)
+        if status == "connected" {
+            defaults?.set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
+        }
         AppLogger.shared.log("updateWidgetStatus: \(status)")
         // For "connected", delay the reload by 1 s so the NE connection status has time
         // to propagate from the tunnel process to the widget extension process before
