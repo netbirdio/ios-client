@@ -1121,7 +1121,11 @@ class ViewModel: ObservableObject {
                 configProvider.mlkemStrict = false
             }
         }
-        if !commitSettings() {
+        if commitSettings() {
+            if before.mlkemEnabled != configProvider.mlkemEnabled {
+                alertReconnectForMLKEM()
+            }
+        } else {
             print("Failed to update rosenpass settings")
             restoreEncryption(before)
             loadRosenpassSettings()
