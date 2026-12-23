@@ -1100,11 +1100,15 @@ class ViewModel: ObservableObject {
     }
 
     func setRosenpassEnabled(enabled: Bool) {
+        // A reload also fires the onChange that calls this; without the guard
+        // it would commit again and, below, undo an ML-KEM change. A managed
+        // value is never staged: the commit would refuse it.
+        guard !rosenpassManaged, enabled != configProvider.rosenpassEnabled else {
+            loadRosenpassSettings()
+            return
+        }
         // Update @Published property for immediate UI feedback
         self.rosenpassEnabled = enabled
-        // A reload also fires the onChange that calls this; without the guard
-        // it would commit again and, below, undo an ML-KEM change.
-        guard enabled != configProvider.rosenpassEnabled else { return }
 
         // Persist to storage (on tvOS this writes directly to config JSON)
         configProvider.rosenpassEnabled = enabled
@@ -1147,9 +1151,14 @@ class ViewModel: ObservableObject {
     }
 
     func setRosenpassPermissive(permissive: Bool) {
+        // Turning Rosenpass off also clears this switch from the view, which
+        // must not stage a value the policy holds.
+        guard !rosenpassPermissiveManaged, permissive != configProvider.rosenpassPermissive else {
+            loadRosenpassSettings()
+            return
+        }
         // Update @Published property for immediate UI feedback
         self.rosenpassPermissive = permissive
-        guard permissive != configProvider.rosenpassPermissive else { return }
 
         // Persist to storage (on tvOS this writes directly to config JSON)
         configProvider.rosenpassPermissive = permissive
