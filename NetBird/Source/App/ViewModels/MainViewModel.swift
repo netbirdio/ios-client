@@ -1125,19 +1125,17 @@ class ViewModel: ObservableObject {
             if before.mlkemEnabled != configProvider.mlkemEnabled {
                 alertReconnectForMLKEM()
             }
+            #if os(tvOS)
+            if extensionState == .connected {
+                showRosenpassChangedAlert = true
+            }
+            #endif
         } else {
             print("Failed to update rosenpass settings")
             restoreEncryption(before)
             loadRosenpassSettings()
         }
         loadMLKEMSettings()
-
-        #if os(tvOS)
-        // Show reconnect alert if currently connected
-        if extensionState == .connected {
-            showRosenpassChangedAlert = true
-        }
-        #endif
     }
 
     func getRosenpassEnabled() -> Bool {
