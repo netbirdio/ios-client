@@ -25,6 +25,13 @@ struct MDMRestrictions: Equatable {
         var wireguardPort: Bool = false
         var rosenpassEnabled: Bool = false
         var rosenpassPermissive: Bool = false
+        var mlkemEnabled: Bool = false
+        var mlkemStrict: Bool = false
+        /// The policy turns the feature on, as opposed to only managing it;
+        /// false also when the key is not managed. ML-KEM and Rosenpass cannot
+        /// run together, so a feature forced on locks the other one off.
+        var mlkemForcedOn: Bool = false
+        var rosenpassForcedOn: Bool = false
         var disableClientRoutes: Bool = false
         var disableServerRoutes: Bool = false
         var allowServerSSH: Bool?
@@ -41,6 +48,16 @@ struct MDMRestrictions: Equatable {
         /// and an explicit false means the section is allowed - only true
         /// hides it.
         var disableAdvancedView: Bool?
+
+        /// True when the policy manages ML-KEM and keeps it off.
+        var mlkemForcedOff: Bool { mlkemEnabled && !mlkemForcedOn }
+
+        /// True when the policy manages Rosenpass and keeps it off.
+        var rosenpassForcedOff: Bool { rosenpassEnabled && !rosenpassForcedOn }
+
+        /// True when the policy forces Rosenpass on and leaves ML-KEM unmanaged:
+        /// the engine then keeps ML-KEM off. A policy forcing both on runs ML-KEM.
+        var rosenpassKeepsMLKEMOff: Bool { rosenpassForcedOn && !mlkemEnabled }
 
         /// True when a management URL is enforced by policy.
         var managesManagementURL: Bool { !managementURL.isEmpty }
@@ -89,7 +106,8 @@ extension MDMRestrictions.Fields: Decodable {
              rosenpassPermissive, disableClientRoutes, disableServerRoutes,
              allowServerSSH, disableAutoConnect, disableAutostart, blockInbound,
              disableMetricsCollection, splitTunnelMode, splitTunnelApps,
-             disableAdvancedView, disableIPv6, forceRelay
+             disableAdvancedView, disableIPv6, forceRelay, mlkemEnabled,
+             mlkemStrict, mlkemForcedOn, rosenpassForcedOn
         case remoteJobsAllowed = "allowRemoteJobs"
     }
 
@@ -103,6 +121,10 @@ extension MDMRestrictions.Fields: Decodable {
         wireguardPort = try flag(.wireguardPort)
         rosenpassEnabled = try flag(.rosenpassEnabled)
         rosenpassPermissive = try flag(.rosenpassPermissive)
+        mlkemEnabled = try flag(.mlkemEnabled)
+        mlkemStrict = try flag(.mlkemStrict)
+        mlkemForcedOn = try flag(.mlkemForcedOn)
+        rosenpassForcedOn = try flag(.rosenpassForcedOn)
         disableClientRoutes = try flag(.disableClientRoutes)
         disableServerRoutes = try flag(.disableServerRoutes)
         // Tri-state: absent and JSON null both mean "not managed".
