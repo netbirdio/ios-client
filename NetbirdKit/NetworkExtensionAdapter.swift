@@ -12,6 +12,9 @@ import Combine
 import Network
 import NetBirdSDK
 import os
+#if os(iOS)
+import WidgetKit
+#endif
 
 // URL opener and error listener for main-app-side OAuth login.
 // Running login in the main app avoids the NE extension's client context being
@@ -878,9 +881,20 @@ public class NetworkExtensionAdapter: ObservableObject {
         // Nothing is left to do on the SDK's success page, so close it
         // instead of waiting for the user to dismiss it.
         showBrowser = false
+        // The widget's login flag otherwise waits for a connected tunnel, so a
+        // tunnel start that fails after this login would keep the widget on sign-in.
+        UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)?
+            .set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
         // The management login just completed here, so the extension
         // can skip its own needs-login check (one Login RPC).
         startVPNConnection(loginVerified: true)
+        // Redraw here, not before the start: a tunnel start that fails at once
+        // brings no status change that would redraw the widget and Control
+        // Center, and the widget needs the profile paths the start saved.
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadControls(ofKind: "io.netbird.vpn.control")
+        }
     }
 
     /// Applies the SDK's failure for `attempt`. Main queue only.
@@ -1724,6 +1738,16 @@ public class NetworkExtensionAdapter: ObservableObject {
         let defaultStatus = StatusDetails(ip: "", fqdn: "", managementStatus: .disconnected, peerInfo: [])
         
         guard let session = self.session else {
+            completion(defaultStatus)
+            return
+        }
+
+        // A provider message to a stopped tunnel makes iOS start the extension just to answer it.
+        // If that IPC-only extension is killed, iOS attaches the next start to the dead process.
+        switch session.status {
+        case .connected, .connecting, .reasserting, .disconnecting:
+            break
+        default:
             completion(defaultStatus)
             return
         }

@@ -48,13 +48,13 @@ struct iOSConnectionView: View {
                         )
                         .padding(.vertical, 12)
 
-                        Text(viewModel.extensionStateText)
+                        Text(viewModel.localizedExtensionStateText)
                             .font(.custom("InterVariable", size: 18))
                             .fontWeight(.bold)
                             .foregroundColor(Color("TextPrimary"))
 
                         VStack(spacing: 15) {
-                            Text(fqdnCopied ? "Copied" : viewModel.fqdn)
+                            Text(fqdnCopied ? String(localized: "Copied") : viewModel.fqdn)
                                 .font(.custom("JetBrainsMono-Regular", size: 15))
                                 .foregroundColor(Color("TextPrimary"))
                                 .lineLimit(1)
@@ -237,7 +237,7 @@ struct iOSConnectionView: View {
     @ViewBuilder
     private func addressRow(value: String, copied: Binding<Bool>) -> some View {
         HStack {
-            Text(copied.wrappedValue ? "Copied" : (value.isEmpty ? "—" : value))
+            Text(copied.wrappedValue ? String(localized: "Copied") : (value.isEmpty ? "—" : value))
                 .font(.custom("JetBrainsMono-Regular", size: 14))
                 .foregroundColor(Color("TextPrimary"))
                 .lineLimit(1)

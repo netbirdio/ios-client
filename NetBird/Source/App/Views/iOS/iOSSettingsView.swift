@@ -12,6 +12,7 @@ import NetBirdSDK
 
 struct iOSSettingsView: View {
     @EnvironmentObject var viewModel: ViewModel
+    @ObservedObject private var languageStore = AppLanguageStore.shared
 
     var body: some View {
         List {
@@ -65,6 +66,22 @@ struct iOSSettingsView: View {
                                 .frame(width: 24)
                             Text("VPN On Demand")
                                 .foregroundColor(Color("TextPrimary"))
+                        }
+                    }
+
+                    NavigationLink {
+                        LanguagePickerView()
+                    } label: {
+                        HStack {
+                            Image(systemName: "globe")
+                                .foregroundColor(.accentColor)
+                                .frame(width: 24)
+                            Text("Display Language")
+                                .foregroundColor(Color("TextPrimary"))
+                            Spacer()
+                            Text(languageStore.selectionName)
+                                .foregroundColor(Color("TextSecondary"))
+                                .font(.system(size: 14))
                         }
                     }
 
