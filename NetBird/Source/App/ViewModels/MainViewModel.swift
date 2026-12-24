@@ -1280,6 +1280,9 @@ class ViewModel: ObservableObject {
         if !rosenpassPermissiveManaged {
             configProvider.rosenpassPermissive = s.rosenpassPermissive
         }
+        // A field the policy took over in the meantime is skipped above, but its
+        // refused stage would fail every later commit; reloading drops it.
+        configProvider.reload()
     }
 
     /// Reloads configuration from persistent storage.
