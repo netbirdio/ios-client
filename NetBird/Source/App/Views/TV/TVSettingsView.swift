@@ -34,6 +34,11 @@ struct TVSettingsView: View {
     private var mlkemExcluded: Bool {
         viewModel.mdmRestrictions.mdm.rosenpassKeepsMLKEMOff
     }
+    // The tvOS getters read the profile, not the policy, so a policy forcing
+    // ML-KEM on is shown here rather than through the stored value.
+    private var mlkemShownOn: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemForcedOn || (!mlkemExcluded && viewModel.mlkemEnabled)
+    }
     private var rosenpassExcluded: Bool {
         viewModel.mdmRestrictions.mdm.mlkemForcedOn
     }
@@ -131,7 +136,7 @@ struct TVSettingsView: View {
                                 subtitle: subtitle(String(localized: "Post-quantum key exchange; cannot run together with Rosenpass"),
                                                    managed: mlkemLocked),
                                 isOn: Binding(
-                                    get: { !mlkemExcluded && viewModel.mlkemEnabled },
+                                    get: { mlkemShownOn },
                                     set: { newValue in
                                         viewModel.setMLKEMEnabled(enabled: newValue)
                                     }
@@ -150,7 +155,7 @@ struct TVSettingsView: View {
                                         viewModel.setMLKEMStrict(strict: newValue)
                                     }
                                 ),
-                                isDisabled: !viewModel.mlkemEnabled || mlkemStrictLocked
+                                isDisabled: !mlkemShownOn || mlkemStrictLocked
                             )
 
                             TVSettingsToggleRow(
