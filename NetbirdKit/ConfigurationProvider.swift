@@ -23,6 +23,14 @@ protocol ConfigurationProvider {
     /// Whether Rosenpass permissive mode is enabled (allows non-Rosenpass peers)
     var rosenpassPermissive: Bool { get set }
 
+    // MARK: - ML-KEM Settings
+
+    /// Whether the ML-KEM post-quantum key exchange is enabled
+    var mlkemEnabled: Bool { get set }
+
+    /// Whether ML-KEM blocks traffic to peers without a post-quantum key
+    var mlkemStrict: Bool { get set }
+
     // MARK: - IPv6
 
     /// Whether IPv6 overlay addressing is disabled
@@ -109,6 +117,38 @@ final class iOSConfigurationProvider: ConfigurationProvider {
         }
         set {
             preferences.setRosenpassPermissive(newValue)
+        }
+    }
+
+    // MARK: - ML-KEM
+
+    var mlkemEnabled: Bool {
+        get {
+            var result = ObjCBool(false)
+            do {
+                try preferences.getMLKEMEnabled(&result)
+            } catch {
+                print("ConfigurationProvider: Failed to read mlkemEnabled - \(error)")
+            }
+            return result.boolValue
+        }
+        set {
+            preferences.setMLKEMEnabled(newValue)
+        }
+    }
+
+    var mlkemStrict: Bool {
+        get {
+            var result = ObjCBool(false)
+            do {
+                try preferences.getMLKEMStrict(&result)
+            } catch {
+                print("ConfigurationProvider: Failed to read mlkemStrict - \(error)")
+            }
+            return result.boolValue
+        }
+        set {
+            preferences.setMLKEMStrict(newValue)
         }
     }
 
@@ -260,6 +300,26 @@ final class tvOSConfigurationProvider: ConfigurationProvider {
             guard newValue != rosenpassPermissive else { return }
             guard !policyRefuses("rosenpassPermissive", managedBy: { $0.rosenpassPermissive }) else { return }
             updateJSONField(field: "RosenpassPermissive", value: newValue)
+        }
+    }
+
+    // MARK: - ML-KEM
+
+    var mlkemEnabled: Bool {
+        get { extractJSONBool(field: "MLKEMEnabled") ?? false }
+        set {
+            guard newValue != mlkemEnabled else { return }
+            guard !policyRefuses("mlkemEnabled", managedBy: { $0.mlkemEnabled }) else { return }
+            updateJSONField(field: "MLKEMEnabled", value: newValue)
+        }
+    }
+
+    var mlkemStrict: Bool {
+        get { extractJSONBool(field: "MLKEMStrict") ?? false }
+        set {
+            guard newValue != mlkemStrict else { return }
+            guard !policyRefuses("mlkemStrict", managedBy: { $0.mlkemStrict }) else { return }
+            updateJSONField(field: "MLKEMStrict", value: newValue)
         }
     }
 
