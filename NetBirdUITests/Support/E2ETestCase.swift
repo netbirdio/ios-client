@@ -116,11 +116,10 @@ class E2ETestCase: XCTestCase {
         return SignInAlert.isShowing
     }
 
-    /// Cancels the sign-in alert. The app then reports the cancel as a
-    /// "Login failed" error — the known bug LOGIN-B01 is disabled for — and
-    /// it can take several seconds to come. That alert would block the next
-    /// tap, so it is waited for, recorded and closed here; B01 is the case
-    /// that fails on it.
+    /// Cancels the sign-in alert. If the app reports the cancel as a
+    /// "Login failed" error, the regression LOGIN-B01 guards, the alert can
+    /// take several seconds to come and would block the next tap. So it is
+    /// waited for, recorded and closed here; B01 is the case that fails on it.
     func cancelSignIn() {
         SignInAlert.cancel()
         cancelledLogin = true
