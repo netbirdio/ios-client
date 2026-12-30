@@ -234,34 +234,34 @@ struct TVPeerDetailView: View {
                     .padding(.bottom, 10)
 
                 // Info section
-                TVSettingsSection(title: "Info") {
-                    TVDetailInfoRow(icon: "desktopcomputer", label: "Hostname", value: peer.fqdn)
-                    TVDetailInfoRow(icon: "network", label: "IP Address", value: peer.ip)
+                TVSettingsSection(title: String(localized: "Info")) {
+                    TVDetailInfoRow(icon: "desktopcomputer", label: String(localized: "Hostname"), value: peer.fqdn)
+                    TVDetailInfoRow(icon: "network", label: String(localized: "IP Address"), value: peer.ip)
                 }
 
                 // Connection section
-                TVSettingsSection(title: "Connection") {
+                TVSettingsSection(title: String(localized: "Connection")) {
                     TVDetailInfoRow(
                         icon: peer.connStatus == "Connected" ? "circle.fill" : "circle",
-                        label: "Status",
-                        value: peer.connStatus,
+                        label: String(localized: "Status"),
+                        value: peer.localizedConnStatus,
                         valueColor: statusColor
                     )
                     TVDetailInfoRow(
                         icon: peer.relayed ? "arrow.triangle.swap" : "point.topleft.down.to.point.bottomright.curvepath",
-                        label: "Type",
-                        value: peer.relayed ? "Relayed" : "Direct"
+                        label: String(localized: "Type"),
+                        value: peer.relayed ? String(localized: "Relayed") : String(localized: "Direct")
                     )
                     if !peer.latency.isEmpty && peer.latency != "0ms" {
-                        TVDetailInfoRow(icon: "timer", label: "Latency", value: peer.latency)
+                        TVDetailInfoRow(icon: "timer", label: String(localized: "Latency"), value: peer.latency)
                     }
                 }
 
                 // Routes section
                 if !peer.routes.isEmpty {
-                    TVSettingsSection(title: "Routes") {
+                    TVSettingsSection(title: String(localized: "Routes")) {
                         ForEach(peer.routes, id: \.self) { route in
-                            TVDetailInfoRow(icon: "arrow.triangle.branch", label: "Route", value: route)
+                            TVDetailInfoRow(icon: "arrow.triangle.branch", label: String(localized: "Route"), value: route)
                         }
                     }
                 }
@@ -336,7 +336,7 @@ struct TVFilterBar: View {
         HStack(spacing: 4) {
             ForEach(options, id: \.self) { option in
                 TVFilterButton(
-                    title: option,
+                    title: localizedTitle(option),
                     isSelected: selected == option,
                     action: { selected = option }
                 )
@@ -348,6 +348,18 @@ struct TVFilterBar: View {
             RoundedRectangle(cornerRadius: 18)
                 .fill(Color.white.opacity(0.04))
         )
+    }
+
+    private func localizedTitle(_ option: String) -> String {
+        switch option {
+        case "All": return String(localized: "All")
+        case "Enabled": return String(localized: "Enabled")
+        case "Disabled": return String(localized: "Disabled")
+        case "Connected": return String(localized: "peer.filter.connected", defaultValue: "Connected")
+        case "Connecting": return String(localized: "peer.filter.connecting", defaultValue: "Connecting")
+        case "Idle": return String(localized: "peer.filter.idle", defaultValue: "Idle")
+        default: return option
+        }
     }
 }
 
@@ -418,8 +430,8 @@ struct TVNoPeersView: View {
         .sheet(isPresented: $showDocsQR) {
             TVQRCodeSheet(
                 url: "https://docs.netbird.io",
-                title: "Documentation",
-                subtitle: "Scan this QR code to visit our docs"
+                title: String(localized: "Documentation"),
+                subtitle: String(localized: "Scan this QR code to visit our docs")
             )
         }
     }

@@ -6,6 +6,8 @@
 //
 
 struct GlobalConstants {
+    static let setupKeyPlaceholder = "0EF79C2F-DEE1-419B-BFC8-1BF529332998"
+
     #if os(tvOS)
     static let userPreferencesSuiteName = "group.io.netbird.app.tv"
     #else
@@ -25,6 +27,10 @@ struct GlobalConstants {
     static let keyWidgetVPNStatus = "netbird.widget.vpnStatus"
     static let keyWidgetIP = "netbird.widget.ip"
     static let keyWidgetFQDN = "netbird.widget.fqdn"
+    // Login-required state for the widget and Control Center. The app clears
+    // keyLoginRequired once it has seen it, so the widget keeps its own copy:
+    // set with keyLoginRequired, cleared only when the tunnel connects again.
+    static let keyWidgetLoginRequired = "netbird.widget.loginRequired"
     // Active profile paths stored by the main app so the widget intent can
     // start the tunnel without the main app running (mirrors WidgetConstants).
     static let keyWidgetActiveConfigPath = "netbird.widget.activeConfigPath"

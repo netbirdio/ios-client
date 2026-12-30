@@ -95,6 +95,8 @@ class ViewModel: ObservableObject {
     
     @Published var rosenpassEnabled = false
     @Published var rosenpassPermissive = false
+    @Published var mlkemEnabled = false
+    @Published var mlkemStrict = false
     @Published var presharedKey = ""
     @Published var server: String = ""
     @Published var setupKey: String = ""
@@ -107,13 +109,18 @@ class ViewModel: ObservableObject {
     // Debug
     @Published var traceLogsEnabled: Bool {
         didSet {
+            let logLevel = traceLogsEnabled ? "TRACE" : "INFO"
+            UserDefaults.standard.set(logLevel, forKey: "logLevel")
+            UserDefaults.standard.synchronize()
+            // Turning trace on reaches a running tunnel at once. Anything else waits for
+            // the next connect, which is what the alert says.
+            if traceLogsEnabled && networkExtensionAdapter.enableTraceLogs() {
+                return
+            }
             self.showLogLevelChangedAlert = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 self.showLogLevelChangedAlert = false
             }
-            let logLevel = traceLogsEnabled ? "TRACE" : "INFO"
-            UserDefaults.standard.set(logLevel, forKey: "logLevel")
-            UserDefaults.standard.synchronize()
         }
     }
 
@@ -144,6 +151,7 @@ class ViewModel: ObservableObject {
     @Published var onDemandWiFiNetworks: [String] = []
     @Published var knownSSIDs: [String] = []
     @Published var showRosenpassChangedAlert = false
+    @Published var showMLKEMChangedAlert = false
     /// MDM enforcement snapshot rendered by the Go layer. `.empty` means no
     /// policy is in force, which is also the state on any read failure - a
     /// broken policy must not lock the user out of their own settings.
@@ -282,6 +290,13 @@ class ViewModel: ObservableObject {
                 !self.isValidSetupKey(setupKey)
             }
             .assign(to: &$showInvalidSetupKeyHint)
+
+        // Views read the adapter's login state through this model, and @Published on a
+        // class reference fires only when the reference changes. Without this, the login
+        // page waits for an unrelated change here, often the 10 s status poll.
+        networkExtensionAdapter.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
     }
 
     /// Stops long-lived monitors and removes the VPN status observer.
@@ -574,6 +589,10 @@ class ViewModel: ObservableObject {
             connectPressed = false
             disconnectPressed = false
             newState = .connected
+        case .reasserting:
+            connectPressed = false
+            disconnectPressed = false
+            newState = .connecting
         case .connecting:
             // A connecting extension after a disconnect request represents an On Demand
             // reconnect, so the stale disconnect intent must no longer override it.
@@ -621,7 +640,8 @@ class ViewModel: ObservableObject {
         case .connected:
             extensionStateText = isInternetConnected ? "Connected" : "Offline"
         case .connecting:
-            extensionStateText = "Connecting..."
+            extensionStateText = managementStatus == .noNetwork ? "No network" :
+                (extensionState == .reasserting ? "Reconnecting..." : "Connecting...")
         case .disconnecting:
             extensionStateText = "Disconnecting..."
         case .disconnected:
@@ -647,6 +667,10 @@ class ViewModel: ObservableObject {
         userDefaults?.set(statusString, forKey: GlobalConstants.keyWidgetVPNStatus)
         userDefaults?.set(ip, forKey: GlobalConstants.keyWidgetIP)
         userDefaults?.set(fqdn, forKey: GlobalConstants.keyWidgetFQDN)
+        reloadWidgets()
+    }
+
+    private func reloadWidgets() {
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) {
             ControlCenter.shared.reloadControls(ofKind: "io.netbird.vpn.control")
@@ -743,8 +767,8 @@ class ViewModel: ObservableObject {
 
     /// Applies a newly loaded extension status and updates dependent UI state.
     /// - Parameter status: The current status reported by Network Extension.
-    private func applyExtensionStatus(_ status: NEVPNStatus) {
-        let knownStatuses: Set<NEVPNStatus> = [.connected, .disconnected, .connecting, .disconnecting]
+    func applyExtensionStatus(_ status: NEVPNStatus) {
+        let knownStatuses: Set<NEVPNStatus> = [.connected, .disconnected, .connecting, .reasserting, .disconnecting]
         guard knownStatuses.contains(status) else { return }
 
         let priorState = extensionState
@@ -847,6 +871,8 @@ class ViewModel: ObservableObject {
         // Reset @Published properties to reflect cleared state in UI
         self.rosenpassEnabled = false
         self.rosenpassPermissive = false
+        self.mlkemEnabled = false
+        self.mlkemStrict = false
         self.presharedKey = ""
         self.presharedKeySecure = false
     }
@@ -869,7 +895,7 @@ class ViewModel: ObservableObject {
         guard !mdmRestrictions.mdm.managesManagementURL,
               !mdmRestrictions.features.disableUpdateSettings else {
             AppLogger.shared.log("MDM: refusing to reset for a server change while the server is managed")
-            settingsRejectedMessage = "The server for this device is set by your organization."
+            settingsRejectedMessage = String(localized: "The server for this device is set by your organization.")
             showSettingsRejectedAlert = true
             return
         }
@@ -966,7 +992,7 @@ class ViewModel: ObservableObject {
             settingsRejectedMessage = managed
         } else {
             settingsRejectedMessage = reason.isEmpty
-                ? "The setting could not be saved."
+                ? String(localized: "The setting could not be saved.")
                 : reason
         }
         showSettingsRejectedAlert = true
@@ -1000,6 +1026,9 @@ class ViewModel: ObservableObject {
         // getters return the enforced value once a key is managed, so re-read
         // them here rather than waiting for the next onAppear.
         loadRosenpassSettings()
+        loadMLKEMSettings()
+        loadIPv6Settings()
+        forceRelayConnection = getForcedRelayConnectionEnabled()
         presharedKeySecure = configProvider.hasPreSharedKey
     }
 
@@ -1071,21 +1100,42 @@ class ViewModel: ObservableObject {
     }
 
     func setRosenpassEnabled(enabled: Bool) {
+        // A reload also fires the onChange that calls this; without the guard
+        // it would commit again and, below, undo an ML-KEM change. A managed
+        // value is never staged: the commit would refuse it.
+        guard !rosenpassManaged, enabled != configProvider.rosenpassEnabled else {
+            loadRosenpassSettings()
+            return
+        }
         // Update @Published property for immediate UI feedback
         self.rosenpassEnabled = enabled
 
+        let before = encryptionSnapshot()
         // Persist to storage (on tvOS this writes directly to config JSON)
         configProvider.rosenpassEnabled = enabled
-        if !commitSettings() {
+        // The engine skips Rosenpass while ML-KEM runs, so turning Rosenpass on
+        // turns ML-KEM off rather than leaving a switch that does nothing.
+        if enabled && !mlkemManaged {
+            configProvider.mlkemEnabled = false
+            if !mlkemStrictManaged {
+                configProvider.mlkemStrict = false
+            }
+        }
+        if commitSettings() {
+            if before.mlkemEnabled != configProvider.mlkemEnabled {
+                alertReconnectForMLKEM()
+            }
+            #if os(tvOS)
+            if extensionState == .connected {
+                showRosenpassChangedAlert = true
+            }
+            #endif
+        } else {
             print("Failed to update rosenpass settings")
+            restoreEncryption(before)
+            loadRosenpassSettings()
         }
-
-        #if os(tvOS)
-        // Show reconnect alert if currently connected
-        if extensionState == .connected {
-            showRosenpassChangedAlert = true
-        }
-        #endif
+        loadMLKEMSettings()
     }
 
     func getRosenpassEnabled() -> Bool {
@@ -1106,6 +1156,12 @@ class ViewModel: ObservableObject {
     }
 
     func setRosenpassPermissive(permissive: Bool) {
+        // Turning Rosenpass off also clears this switch from the view, which
+        // must not stage a value the policy holds.
+        guard !rosenpassPermissiveManaged, permissive != configProvider.rosenpassPermissive else {
+            loadRosenpassSettings()
+            return
+        }
         // Update @Published property for immediate UI feedback
         self.rosenpassPermissive = permissive
 
@@ -1116,12 +1172,126 @@ class ViewModel: ObservableObject {
         }
     }
 
+    func loadMLKEMSettings() {
+        self.mlkemEnabled = configProvider.mlkemEnabled
+        self.mlkemStrict = configProvider.mlkemStrict
+    }
+
+    /// Stores ML-KEM on or off. Turning it on turns Rosenpass off, since the
+    /// two cannot run together; turning it off clears strict mode with it.
+    func setMLKEMEnabled(enabled: Bool) {
+        // A refresh or a rollback also fires the onChange that calls this.
+        guard !mlkemManaged, enabled != configProvider.mlkemEnabled else {
+            loadMLKEMSettings()
+            return
+        }
+        let before = encryptionSnapshot()
+        configProvider.mlkemEnabled = enabled
+        if enabled && !rosenpassManaged {
+            configProvider.rosenpassEnabled = false
+            if !rosenpassPermissiveManaged {
+                configProvider.rosenpassPermissive = false
+            }
+        }
+        if !enabled && !mlkemStrictManaged {
+            configProvider.mlkemStrict = false
+        }
+        if commitSettings() {
+            alertReconnectForMLKEM()
+        } else {
+            print("Failed to update ML-KEM settings")
+            restoreEncryption(before)
+        }
+        loadMLKEMSettings()
+        loadRosenpassSettings()
+    }
+
+    func setMLKEMStrict(strict: Bool) {
+        guard !mlkemStrictManaged, strict != configProvider.mlkemStrict else {
+            loadMLKEMSettings()
+            return
+        }
+        let before = encryptionSnapshot()
+        configProvider.mlkemStrict = strict
+        if commitSettings() {
+            alertReconnectForMLKEM()
+        } else {
+            print("Failed to update ML-KEM strict settings")
+            restoreEncryption(before)
+        }
+        loadMLKEMSettings()
+    }
+
+    /// The tunnel reads the ML-KEM settings only when it starts.
+    private func alertReconnectForMLKEM() {
+        guard extensionState == .connected else { return }
+        #if os(tvOS)
+        showRosenpassChangedAlert = true
+        #else
+        showMLKEMChangedAlert = true
+        #endif
+    }
+
+    private var mlkemManaged: Bool {
+        mdmRestrictions.mdm.mlkemEnabled || mdmRestrictions.mdm.rosenpassKeepsMLKEMOff
+            || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private var mlkemStrictManaged: Bool {
+        mdmRestrictions.mdm.mlkemStrict || mdmRestrictions.mdm.mlkemForcedOff
+            || mdmRestrictions.mdm.rosenpassKeepsMLKEMOff || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private var rosenpassManaged: Bool {
+        mdmRestrictions.mdm.rosenpassEnabled || mdmRestrictions.mdm.mlkemForcedOn
+            || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private var rosenpassPermissiveManaged: Bool {
+        mdmRestrictions.mdm.rosenpassPermissive || mdmRestrictions.mdm.rosenpassForcedOff
+            || mdmRestrictions.mdm.mlkemForcedOn || mdmRestrictions.features.disableUpdateSettings
+    }
+
+    private struct EncryptionSettings {
+        let mlkemEnabled, mlkemStrict, rosenpassEnabled, rosenpassPermissive: Bool
+    }
+
+    private func encryptionSnapshot() -> EncryptionSettings {
+        EncryptionSettings(mlkemEnabled: configProvider.mlkemEnabled,
+                           mlkemStrict: configProvider.mlkemStrict,
+                           rosenpassEnabled: configProvider.rosenpassEnabled,
+                           rosenpassPermissive: configProvider.rosenpassPermissive)
+    }
+
+    /// Puts back what a refused commit staged, so the next commit does not
+    /// carry it along and get refused for the same reason. A managed field is
+    /// left alone: its getter returns the policy value, and staging that would
+    /// write the policy value into the profile.
+    private func restoreEncryption(_ s: EncryptionSettings) {
+        if !mlkemManaged {
+            configProvider.mlkemEnabled = s.mlkemEnabled
+        }
+        if !mlkemStrictManaged {
+            configProvider.mlkemStrict = s.mlkemStrict
+        }
+        if !rosenpassManaged {
+            configProvider.rosenpassEnabled = s.rosenpassEnabled
+        }
+        if !rosenpassPermissiveManaged {
+            configProvider.rosenpassPermissive = s.rosenpassPermissive
+        }
+        // A field the policy took over in the meantime is skipped above, but its
+        // refused stage would fail every later commit; reloading drops it.
+        configProvider.reload()
+    }
+
     /// Reloads configuration from persistent storage.
     /// Call this after server changes or when returning to settings view.
     func reloadConfiguration() {
         configProvider.reload()
         // Sync @Published properties with reloaded config values
         loadRosenpassSettings()
+        loadMLKEMSettings()
     }
 
     /// Switches connection display data to the given profile's cached values.
@@ -1143,6 +1313,12 @@ class ViewModel: ObservableObject {
     }
     
     func setDisableIPv6(disabled: Bool) {
+        // The getter returns the policy value once the key is managed;
+        // committing it would overwrite the user's own choice in the profile.
+        guard !disableIPv6Managed else { return }
+        // A refresh or a rollback also fires the iOS onChange; committing then
+        // would flush unrelated staged preferences without a user action.
+        guard disabled != configProvider.disableIPv6 else { return }
         let previous = self.disableIPv6
         self.disableIPv6 = disabled
         configProvider.disableIPv6 = disabled
@@ -1155,6 +1331,10 @@ class ViewModel: ObservableObject {
 
     func loadIPv6Settings() {
         self.disableIPv6 = configProvider.disableIPv6
+    }
+
+    private var disableIPv6Managed: Bool {
+        mdmRestrictions.mdm.disableIPv6 || mdmRestrictions.features.disableUpdateSettings
     }
 
     /// Whether the policy owns the remote-jobs toggle, by managing it
@@ -1173,7 +1353,7 @@ class ViewModel: ObservableObject {
         guard !remoteJobsForbiddenByPolicy else {
             AppLogger.shared.log("MDM: refusing to change remote debug bundles while the setting is managed")
             self.remoteJobsAllowed = configProvider.remoteJobsAllowed
-            settingsRejectedMessage = "This setting is managed by your organization and cannot be changed."
+            settingsRejectedMessage = String(localized: "This setting is managed by your organization and cannot be changed.")
             showSettingsRejectedAlert = true
             return
         }
@@ -1191,13 +1371,34 @@ class ViewModel: ObservableObject {
     }
 
     func setForcedRelayConnection(isEnabled: Bool) {
+        // A policy-held value is shown, not chosen: refreshing the locked
+        // switch would otherwise store it as the user's own choice.
+        guard !forceRelayManaged else { return }
+        // Lifting the policy puts the stored choice back on the switch; that
+        // is not a new choice and needs no reconnect.
+        guard isEnabled != storedForceRelayChoice() else { return }
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         userDefaults?.set(isEnabled, forKey: GlobalConstants.keyForceRelayConnection)
         self.forceRelayConnection = isEnabled
         self.showForceRelayAlert = true
     }
     
+    private var forceRelayManaged: Bool {
+        mdmRestrictions.mdm.forceRelay || mdmRestrictions.features.disableUpdateSettings
+    }
+
     func getForcedRelayConnectionEnabled() -> Bool {
+        #if os(iOS)
+        if mdmRestrictions.mdm.forceRelay {
+            return configProvider.enforcedForceRelay
+        }
+        #endif
+        // The tvOS tunnel never receives the policy, so the device's own
+        // setting is the one in effect there.
+        return storedForceRelayChoice()
+    }
+
+    private func storedForceRelayChoice() -> Bool {
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         #if os(iOS)
         userDefaults?.register(defaults: [GlobalConstants.keyForceRelayConnection: true])
@@ -1236,6 +1437,13 @@ class ViewModel: ObservableObject {
         networkExtensionAdapter.setOnDemandEnabled(isEnabled) { [weak self] result in
             switch result {
             case .applied, .deferred:
+                #if os(iOS)
+                // The widget opens the app to disconnect while On Demand is armed,
+                // and reads that from the VPN profile only when it redraws.
+                DispatchQueue.main.async {
+                    self?.reloadWidgets()
+                }
+                #endif
                 completion?(true)
             case .failed(let error):
                 AppLogger.shared.log("On Demand change to \(isEnabled) failed (\(error?.localizedDescription ?? "unknown error")), reverting to \(previous)")
@@ -1336,7 +1544,7 @@ class ViewModel: ObservableObject {
         guard !mdmRestrictions.mdm.managesManagementURL,
               !mdmRestrictions.features.disableUpdateSettings else {
             AppLogger.shared.log("MDM: refusing a server change while the management URL is managed")
-            settingsRejectedMessage = "The server for this device is set by your organization."
+            settingsRejectedMessage = String(localized: "The server for this device is set by your organization.")
             showSettingsRejectedAlert = true
             return
         }
@@ -1432,8 +1640,8 @@ class ViewModel: ObservableObject {
             center.removeDeliveredNotifications(withIdentifiers: [GlobalConstants.notificationLoginRequired])
 
             let content = UNMutableNotificationContent()
-            content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-            content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+            content.title = String(localized: "VPN Disconnected")
+            content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
             content.sound = .default
 
             let request = UNNotificationRequest(
@@ -1521,12 +1729,12 @@ class ViewModel: ObservableObject {
         #if os(iOS)
         guard let configPath = Preferences.configFile(),
               let statePath = Preferences.stateFile() else {
-            return .error(message: "Configuration not available")
+            return .error(message: String(localized: "Configuration not available"))
         }
         let cacheDir = Preferences.cacheDirectory()
         let logPath = AppLogger.getGoLogFileURL()?.path ?? ""
         guard let client = NetBirdSDKNewClient(configPath, statePath, cacheDir, logPath, Device.getName(), Device.getOsVersion(), Device.getOsName(), nil, nil) else {
-            return .error(message: "Failed to initialize client")
+            return .error(message: String(localized: "Failed to initialize client"))
         }
         var sdkError: NSError?
         let key = client.debugBundle(anonymize, anonymizeLevel: NetBirdSDKAnonymizeLevelDefault, error: &sdkError)
@@ -1535,7 +1743,22 @@ class ViewModel: ObservableObject {
         }
         return .done(key: key)
         #else
-        return .error(message: "Not supported on this platform")
+        return .error(message: String(localized: "Not supported on this platform"))
         #endif
+    }
+}
+
+extension ViewModel {
+    var localizedExtensionStateText: String {
+        switch extensionStateText {
+        case "Connected": return String(localized: "vpn.status.connected", defaultValue: "Connected")
+        case "Offline": return String(localized: "Offline")
+        case "No network": return String(localized: "No network")
+        case "Reconnecting...": return String(localized: "Reconnecting...")
+        case "Connecting...": return String(localized: "Connecting...")
+        case "Disconnecting...": return String(localized: "Disconnecting...")
+        case "Disconnected": return String(localized: "vpn.status.disconnected", defaultValue: "Disconnected")
+        default: return extensionStateText
+        }
     }
 }

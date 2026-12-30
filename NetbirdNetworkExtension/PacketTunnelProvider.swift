@@ -11,6 +11,7 @@ import NetBirdSDK
 import os
 import UserNotifications
 import WidgetKit
+import CoreTelephony
 
 class PacketTunnelProvider: NEPacketTunnelProvider {
 
@@ -21,7 +22,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private lazy var tunnelManager: PacketTunnelProviderSettingsManager = {
-        return PacketTunnelProviderSettingsManager(with: self)
+        let manager = PacketTunnelProviderSettingsManager(with: self)
+        manager.onSettingsApplied = { [weak self] settings in
+            self?.tunnelSettingsApplied(settings)
+        }
+        return manager
     }()
 
     private var adapter: NetBirdAdapter?
@@ -30,13 +35,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     let monitorQueue = DispatchQueue(label: "NetworkMonitor")
 
     /// Network state variables - accessed only on monitorQueue for thread safety
-    private var currentNetworkType: NWInterface.InterfaceType?
-    private var wasStoppedDueToNoNetwork = false
+    private var reconnection = NetworkReconnectionState()
+    private var telephonyInfo: CTTelephonyNetworkInfo?
     private var isRestartInProgress = false
-    /// A path change that arrived while a stop/start transaction was in flight.
-    /// Handoffs commonly emit several path updates; dropping the later update can
-    /// leave the newly-started client bound to an intermediate path indefinitely.
+    /// A policy restart deferred by an outage or another stop/start transaction.
     private var restartPending = false
+    // Retain policy acknowledgement through offline waits and start retries.
+    private var restartCompletion: (() -> Void)?
     private var latestPathIsSatisfied = false
     /// Identifies the only restart transaction whose asynchronous callbacks may
     /// mutate state. Incrementing this invalidates callbacks from a timed-out or
@@ -48,32 +53,55 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private static let restartMaxRetries = 4
     private static let restartRetryBaseDelay: TimeInterval = 2.0
     /// Set from the moment startTunnel arms the connection until the adapter reports its
-    /// outcome. Network-change restarts are held off while it is set, so a connection that
+    /// outcome. Policy restarts are held off while it is set, so a connection that
     /// is still being established is never torn down mid-flight.
     private var isInitialStartInFlight = false
 
     private var networkChangeWorkItem: DispatchWorkItem?
-    private var networkLossWorkItem: DispatchWorkItem?
+    /// Re-reads the interfaces while the core is paused on a path monitor not yet trusted.
+    private lazy var interfaceRecheck = InterfaceRecheckTimer { [monitorQueue] delay, work in
+        monitorQueue.asyncAfter(deadline: .now() + delay, execute: work)
+    }
     private var initialStartTimeoutWorkItem: DispatchWorkItem?
+    private var statusLogWorkItem: DispatchWorkItem?
+    private var settingsLogWorkItem: DispatchWorkItem?
+    /// Routes in the last `Network settings applied` line. Read and written on `monitorQueue`.
+    private var loggedRoutes: [String] = []
+    private var exitPeerStatsWorkItem: DispatchWorkItem?
+    private var exitPeerStatsSamplesLeft = 0
+    /// Whether this engine runs at trace level. Read and written on `monitorQueue`.
+    private var traceLogsActive = false
 
-    /// A path that stays unsatisfied for less than this is a blip, not an outage. The engine
-    /// pushes the interface address, the routes and the DNS config separately during a single
-    /// connect, and each one re-applies the tunnel settings; treating the resulting flap as an
-    /// outage plus a recovery is what made the tunnel connect and disconnect repeatedly
-    /// before settling.
-    private static let networkLossDebounce: TimeInterval = 2.0
     /// Upper bound on the initial-start guard. A start that never reports its outcome must not
-    /// block network-change restarts for the rest of the tunnel's life.
+    /// block policy restarts for the rest of the tunnel's life.
     private static let initialStartGuardTimeout: TimeInterval = 30.0
+    /// Quiet time after the last network event before the status line is logged.
+    private static let statusLogDelay: TimeInterval = 10.0
+    /// Quiet time after the last applied settings before the settings line is logged.
+    private static let settingsLogDelay: TimeInterval = 2.0
+    /// Exit peer stats run for two minutes after the last network event, trace logs only.
+    private static let exitPeerStatsInterval: TimeInterval = 10.0
+    private static let exitPeerStatsSamples = 12
+
+    private enum StartReport {
+        case delivered
+        case alreadyReported
+        case previousTunnel
+    }
 
     /// NE requires the startTunnel completion handler to be called exactly once. The Go
     /// engine's connection listener reports every management/signal reconnect as a fresh
     /// onConnected, so the adapter's start callback fires repeatedly over one tunnel's life;
     /// this latch keeps the first outcome and drops the rest. Locked because the outcome can
     /// arrive on the main queue (connection listener) or a global queue (adapter start
-    /// errors).
+    /// errors). The handler is stored together with the settings manager session of the
+    /// startTunnel that armed it, and a report is matched against that session under the
+    /// same lock: a stop does not wait for the engine to exit, so the previous tunnel's
+    /// engine can report its failure after the next tunnel has armed its handler, and must
+    /// not deliver that failure as the next tunnel's outcome.
     private let startCompletionLock = NSLock()
     private var startCompletionHandler: ((Error?) -> Void)?
+    private var startSession = 0
 
     /// Observer token for UserDefaults.didChangeNotification — used to
     /// catch MDM managed-configuration pushes
@@ -193,10 +221,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// Starts the selected profile's NetBird engine and completes Network Extension startup.
     override func startTunnel(options: [String : NSObject]?, completionHandler: @escaping (Error?) -> Void) {
-        armTunnelStartCompletion(completionHandler)
+        // Before anything else: open the settings manager's lifecycle. The OS dropped the
+        // previous tunnel's settings with its utun, so what the engine pushes now must not
+        // be skipped as a repeat of them, and nothing left over from the previous tunnel
+        // may act on this one. The session identifies this tunnel's start reports.
+        let settingsSession = tunnelManager.reset()
+        armTunnelStartCompletion(completionHandler, settingsSession: settingsSession)
 
         if let options = options, let logLevel = options["logLevel"] as? String {
             initializeLogging(loglevel: logLevel)
+            monitorQueue.async { [weak self] in
+                self?.traceLogsActive = logLevel == "TRACE"
+            }
         }
 
         // Extract profile paths passed from the main app via startVPNTunnel(options:).
@@ -219,27 +255,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         #endif
 
-        monitorQueue.async { [weak self] in
-            guard let self = self else { return }
-            self.currentNetworkType = nil
-            self.wasStoppedDueToNoNetwork = false
-            self.isRestartInProgress = false
-            self.restartPending = false
-            self.latestPathIsSatisfied = false
-            self.restartGeneration &+= 1
-            self.activeRestartGeneration = nil
-            self.isTunnelStopping = false
-            self.restartRetryCount = 0
-            self.adapter?.isRestarting = false
-            self.networkChangeWorkItem?.cancel()
-            self.networkChangeWorkItem = nil
-            self.networkLossWorkItem?.cancel()
-            self.networkLossWorkItem = nil
-            self.adapter?.isNetworkUnavailable = false
-            self.beginInitialStart()
-            self.startMonitoringNetworkChanges()
-        }
-
         _ = beginTunnelGeneration()
         startObservingMDMConfigChanges()
 
@@ -249,7 +264,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 code: 1003,
                 userInfo: [NSLocalizedDescriptionKey: "Failed to initialize NetBird adapter."]
             )
-            completeTunnelStart(with: error)
+            completeTunnelStart(with: error, settingsSession: settingsSession)
             return
         }
 
@@ -281,7 +296,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 domain: "io.netbird.NetbirdNetworkExtension",
                 code: 1001,
                 userInfo: [NSLocalizedDescriptionKey: "Login required."]
-            ))
+            ), settingsSession: settingsSession)
             return
         }
 
@@ -292,37 +307,92 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // the provider and outlives the Go engine, so without an explicit teardown it
         // lingers with the default route and black-holes all traffic until the user
         // opens the app. cancelTunnelWithError restores the default route immediately.
-        adapter.onLoginRequired = { [weak self] in
-            AppLogger.shared.log("onLoginRequired: session expired mid-tunnel — tearing down")
-            self?.signalLoginRequired()
-            self?.updateWidgetStatus("disconnected")
-            self?.cancelTunnelWithError(NSError(
-                domain: "io.netbird.NetbirdNetworkExtension",
-                code: 1001,
-                userInfo: [NSLocalizedDescriptionKey: "Login required."]
-            ))
+        let (sessionID, engineGeneration) = monitorQueue.sync {
+            stopMonitoringNetworkChanges()
+            reconnection = NetworkReconnectionState()
+            isRestartInProgress = false
+            restartPending = false
+            restartCompletion = nil
+            latestPathIsSatisfied = false
+            restartGeneration &+= 1
+            activeRestartGeneration = nil
+            isTunnelStopping = false
+            restartRetryCount = 0
+            adapter.isRestarting = false
+            networkChangeWorkItem?.cancel()
+            networkChangeWorkItem = nil
+            statusLogWorkItem?.cancel()
+            statusLogWorkItem = nil
+            settingsLogWorkItem?.cancel()
+            settingsLogWorkItem = nil
+            loggedRoutes = []
+            exitPeerStatsWorkItem?.cancel()
+            exitPeerStatsWorkItem = nil
+            beginInitialStart()
+            adapter.isNetworkUnavailable = false
+            startMonitoringNetworkChanges()
+            return (reconnection.sessionID, restartGeneration)
         }
-
-        adapter.start { [weak self] error in
-            if self?.completeTunnelStart(with: error) == false {
-                AppLogger.shared.log("startTunnel: engine reported connected again, start outcome stays as first reported")
-            }
+        adapter.onLoginRequired = { [weak self] in
             self?.monitorQueue.async {
-                self?.endInitialStart()
+                guard let self, self.reconnection.isActive,
+                      self.reconnection.sessionID == sessionID else { return }
+                AppLogger.shared.log("onLoginRequired: session expired mid-tunnel — tearing down")
+                self.stopMonitoringNetworkChanges()
+                self.signalLoginRequired()
+                self.updateWidgetStatus("disconnected")
+                let error = NSError(
+                    domain: "io.netbird.NetbirdNetworkExtension",
+                    code: 1001,
+                    userInfo: [NSLocalizedDescriptionKey: "Login required."]
+                )
+                switch self.completeTunnelStart(with: error, settingsSession: settingsSession) {
+                case .delivered:
+                    break
+                case .alreadyReported:
+                    self.cancelTunnelWithError(error)
+                case .previousTunnel:
+                    AppLogger.shared.log("onLoginRequired: dropped a report from the previous tunnel's engine")
+                }
             }
-            if error == nil {
-                self?.updateWidgetStatus("connected")
-            } else {
-                self?.updateWidgetStatus("disconnected")
+        }
+        adapter.start(onConnectionChanged: { [weak self] state in
+            self?.monitorQueue.async {
+                guard let self, self.reconnection.acceptsCallback(
+                    sessionID: sessionID, engineGeneration: engineGeneration,
+                    currentEngineGeneration: self.restartGeneration) else { return }
+                self.reconnection.connectionChanged(state)
+                self.applyReasserting()
+            }
+        }) { [weak self] error in
+            self?.monitorQueue.async {
+                guard let self, self.reconnection.acceptsCallback(
+                    sessionID: sessionID, engineGeneration: engineGeneration,
+                    currentEngineGeneration: self.restartGeneration) else { return }
+                let report = self.completeTunnelStart(with: error, settingsSession: settingsSession)
+                if report == .previousTunnel {
+                    AppLogger.shared.log("startTunnel: dropped a start report from the previous tunnel's engine")
+                    return
+                }
+                self.endInitialStart()
+                if let error {
+                    self.stopMonitoringNetworkChanges()
+                    self.updateWidgetStatus("disconnected")
+                    if report == .alreadyReported { self.cancelTunnelWithError(error) }
+                } else {
+                    self.updateWidgetStatus("connected")
+                }
             }
         }
     }
 
-    /// Records the handler NE is waiting on for this tunnel session.
-    private func armTunnelStartCompletion(_ handler: @escaping (Error?) -> Void) {
+    /// Records the handler NE is waiting on for this tunnel session, keyed by the settings
+    /// manager session its startTunnel opened.
+    private func armTunnelStartCompletion(_ handler: @escaping (Error?) -> Void, settingsSession: Int) {
         startCompletionLock.lock()
         let pending = startCompletionHandler != nil
         startCompletionHandler = handler
+        startSession = settingsSession
         startCompletionLock.unlock()
 
         if pending {
@@ -330,18 +400,35 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    /// Reports the tunnel's start outcome to NE, at most once per startTunnel.
-    /// Returns true when this call is the one that delivered it.
-    @discardableResult
-    private func completeTunnelStart(with error: Error?) -> Bool {
+    /// The settings manager session of the startTunnel whose handler is armed, or was armed
+    /// last. For `stopTunnel`, which ends whatever start is pending.
+    private var armedStartSession: Int {
         startCompletionLock.lock()
+        defer { startCompletionLock.unlock() }
+        return startSession
+    }
+
+    /// Reports the tunnel's start outcome to NE, at most once per startTunnel, and only for
+    /// the startTunnel that opened `settingsSession`: a report from another session leaves
+    /// the armed handler alone. A failure ends the tunnel without a stopTunnel, so the
+    /// settings manager's lifecycle is closed here, before NE learns of it, for that session.
+    @discardableResult
+    private func completeTunnelStart(with error: Error?, settingsSession: Int) -> StartReport {
+        startCompletionLock.lock()
+        guard settingsSession == startSession else {
+            startCompletionLock.unlock()
+            return .previousTunnel
+        }
         let handler = startCompletionHandler
         startCompletionHandler = nil
         startCompletionLock.unlock()
 
-        guard let handler = handler else { return false }
+        guard let handler = handler else { return .alreadyReported }
+        if error != nil {
+            tunnelManager.suspend(session: settingsSession)
+        }
         handler(error)
-        return true
+        return .delivered
     }
 
     /// Stops monitoring and the NetBird engine before completing tunnel teardown.
@@ -351,6 +438,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // a queued write would let it see the old value and restart into the
         // teardown.
         isTearingDown = true
+        // Close the settings manager's lifecycle before the OS can start the next tunnel in
+        // this process: the apply in flight is retired so its completion or timeout cannot
+        // reach that tunnel, and the outgoing engine's last pushes are not applied.
+        tunnelManager.suspend()
 
         // A stop that lands before the engine ever reported connected would otherwise leave
         // NE waiting on the start outcome forever: the outcome is delivered from the
@@ -362,7 +453,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             domain: "io.netbird.NetbirdNetworkExtension",
             code: 1005,
             userInfo: [NSLocalizedDescriptionKey: "Tunnel stopped before the connection was established (reason \(reason.rawValue))."]
-        ))
+        ), settingsSession: armedStartSession) == .delivered
         if stoppedBeforeConnect {
             AppLogger.shared.log("stopTunnel: stopped before the connection was established, reported the start failure to NE")
         }
@@ -371,16 +462,21 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             guard let self = self else { return }
             self.networkChangeWorkItem?.cancel()
             self.networkChangeWorkItem = nil
-            self.networkLossWorkItem?.cancel()
-            self.networkLossWorkItem = nil
+            self.statusLogWorkItem?.cancel()
+            self.statusLogWorkItem = nil
+            self.settingsLogWorkItem?.cancel()
+            self.settingsLogWorkItem = nil
+            self.loggedRoutes = []
+            self.exitPeerStatsWorkItem?.cancel()
+            self.exitPeerStatsWorkItem = nil
             self.mdmRetryWorkItem?.cancel()
             self.mdmRetryWorkItem = nil
             self.pendingMDMRestart = false
             self.endInitialStart()
-            self.currentNetworkType = nil
-            self.wasStoppedDueToNoNetwork = false
+            self.stopMonitoringNetworkChanges()
             self.isRestartInProgress = false
             self.restartPending = false
+            self.restartCompletion = nil
             self.latestPathIsSatisfied = false
             self.restartGeneration &+= 1
             self.activeRestartGeneration = nil
@@ -394,7 +490,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         setNetworkUnavailableFlag(false)
         adapter?.stop(waitForExit: false)
         updateWidgetStatus("disconnected")
-        stopMonitoringNetworkChanges()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             completionHandler()
         }
@@ -464,6 +559,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         case let s where s.hasPrefix("DebugBundle:"):
             let anonymize = s.dropFirst("DebugBundle:".count) == "true"
             debugBundle(anonymize: anonymize, completionHandler: completionHandler)
+        case "EnableTraceLogs":
+            adapter?.client.setTraceLogLevel()
+            monitorQueue.async { [weak self] in
+                self?.traceLogsActive = true
+            }
+            AppLogger.shared.log("Trace logs enabled")
+            completionHandler("true".data(using: .utf8))
         default:
             AppLogger.shared.log("Unknown message: \(string)")
             completionHandler(nil)
@@ -479,35 +581,33 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// settings and flapped the path again: a loop that kept the tunnel cycling until the
     /// timing happened to miss the detection window.
     func startMonitoringNetworkChanges() {
-        // Only one monitor may be live. A second startTunnel in the same extension process
-        // (On Demand re-trigger, widget start after a failed attempt) would otherwise leave
-        // the previous monitor running, and both would handle every path update.
-        pathMonitor?.cancel()
-
-        let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other])
-        monitor.pathUpdateHandler = { [weak self] path in
-            self?.handleNetworkChange(path: path)
+        #if os(iOS)
+        let info = CTTelephonyNetworkInfo()
+        info.delegate = self
+        telephonyInfo = info
+        #endif
+        let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other, .loopback])
+        monitor.pathUpdateHandler = { [weak self, weak monitor] path in
+            guard let self, let monitor, self.pathMonitor === monitor else { return }
+            self.handleNetworkChange(path: path)
         }
-        monitor.start(queue: monitorQueue)
-
         pathMonitor = monitor
+        monitor.start(queue: monitorQueue)
     }
 
-    /// Tears the path monitor down on the queue that starts it and handles its updates, so
-    /// cancellation cannot race an in-flight path update.
     private func stopMonitoringNetworkChanges() {
-        monitorQueue.async { [weak self] in
-            guard let self = self else { return }
-            guard let monitor = self.pathMonitor else {
-                AppLogger.shared.log("stopMonitoringNetworkChanges: no monitor to cancel")
-                return
-            }
-            monitor.cancel()
-            self.pathMonitor = nil
-        }
+        reconnection.stop()
+        applyReasserting()
+        updateInterfaceRecheck()
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        #if os(iOS)
+        telephonyInfo?.delegate = nil
+        telephonyInfo = nil
+        #endif
     }
 
-    /// Arms the guard that keeps a network-change restart from tearing down a connection that
+    /// Arms the guard that keeps a policy restart from tearing down a connection that
     /// is still coming up. Must run on `monitorQueue`.
     private func beginInitialStart() {
         initialStartTimeoutWorkItem?.cancel()
@@ -530,123 +630,174 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         isInitialStartInFlight = false
     }
 
-    /// Declares the network unavailable only once the path has stayed unsatisfied for
-    /// `networkLossDebounce`. Must run on `monitorQueue`.
-    ///
-    /// We don't call adapter.stop() here to avoid race conditions with Go SDK callbacks —
-    /// the Go SDK handles network loss internally and reconnects when the network is back.
-    /// The flag only signals the UI so it can show the disconnecting animation.
-    private func scheduleNetworkLossIfSustained() {
-        guard !wasStoppedDueToNoNetwork, networkLossWorkItem == nil else { return }
-
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self = self, !self.wasStoppedDueToNoNetwork else { return }
-            self.networkLossWorkItem = nil
-
-            let stateDesc = self.adapter?.clientState.description ?? "unknown"
-            AppLogger.shared.log("Network unavailable - signaling UI for disconnecting animation, clientState=\(stateDesc)")
-            self.wasStoppedDueToNoNetwork = true
-            self.adapter?.isNetworkUnavailable = true
-            self.setNetworkUnavailableFlag(true)
-        }
-
-        networkLossWorkItem = workItem
-        monitorQueue.asyncAfter(deadline: .now() + Self.networkLossDebounce, execute: workItem)
+    enum NetworkChangeSource: String {
+        case path, dataSIM, wake, recheck
     }
 
-    /// Debounces and reconciles physical path loss, recovery, and interface changes.
-    /// - Parameter path: The latest path published by the provider's network monitor.
-    func handleNetworkChange(path: Network.NWPath) {
-        guard !isTunnelStopping else { return }
-        latestPathIsSatisfied = path.status == .satisfied
-        AppLogger.shared.log("""
-                  Path update:
-                  - status: \(path.status)
-                  - isExpensive: \(path.isExpensive)
-                  - usesWifi: \(path.usesInterfaceType(.wifi))
-                  - usesCellular: \(path.usesInterfaceType(.cellular))
-                  - interfaces: \(path.availableInterfaces.map { $0.type })
-                  """)
-
-        if path.status != .satisfied {
-            AppLogger.shared.log("Path not satisfied - confirming over \(Self.networkLossDebounce)s before treating it as an outage")
-
-            // Cancel any pending restart
-            networkChangeWorkItem?.cancel()
-            networkChangeWorkItem = nil
-
-            // If the physical path disappears during a restart, do not let the
-            // in-flight transaction be considered final. Recovery must reconcile
-            // once more against the path that eventually becomes usable.
-            if isRestartInProgress {
-                restartPending = true
+    /// Publishes physical network changes without restarting the engine. Runs on monitorQueue.
+    func handleNetworkChange(path: Network.NWPath, source: NetworkChangeSource = .path) {
+        guard reconnection.isActive else { return }
+        // A re-check that finds nothing new is not a network event.
+        let isRecheck = source == .recheck
+        // A wake or path event can come just before Wi-Fi gets its address, so a real
+        // event starts the re-check over at its short delay.
+        defer { updateInterfaceRecheck(restartBackoff: !isRecheck) }
+        if !isRecheck {
+            // Scheduled before the unchanged check below, so a wake on the same network is covered.
+            noteNetworkEvent()
+        }
+        #if os(iOS)
+        let service = telephonyInfo?.dataServiceIdentifier
+        #else
+        let service: String? = nil
+        #endif
+        let pathAllows = NetworkReconnectionState.allowsConnectionAttempts(path.status)
+        let network = reconnection.resolveNetwork(
+            status: path.status,
+            fromPath: { UnderlyingNetwork(path: path, dataServiceIdentifier: service) },
+            fromInterfaces: { UnderlyingNetwork.fromInterfaceAddresses(dataServiceIdentifier: service) })
+        let available = network != nil
+        latestPathIsSatisfied = available
+        guard let change = reconnection.update(network) else {
+            if !isRecheck {
+                AppLogger.shared.log("Network event: source=\(source.rawValue), available=\(available), pathAvailable=\(pathAllows), unchanged; preserving connections")
             }
-
-            scheduleNetworkLossIfSustained()
             return
         }
-
-        // Network is available again. A loss that never lasted long enough to be confirmed is
-        // a blip: drop it so it produces neither the UI's network warning nor a restart.
-        networkLossWorkItem?.cancel()
-        networkLossWorkItem = nil
-
-        let shouldRestartDueToRecovery = wasStoppedDueToNoNetwork
-        if wasStoppedDueToNoNetwork {
-            AppLogger.shared.log("Network restored after unavailability - signaling UI")
-            wasStoppedDueToNoNetwork = false
-            adapter?.isNetworkUnavailable = false
-            setNetworkUnavailableFlag(false)
+        if isRecheck {
+            noteNetworkEvent()
         }
+        AppLogger.shared.log("Network event: source=\(source.rawValue), reason=\(change.reason.rawValue), available=\(available), pathAvailable=\(pathAllows), interfaces=\(network?.interfaces ?? []), refresh=\(change.networkChanged)")
+        adapter?.isNetworkUnavailable = !available
+        applyReasserting()
+        setNetworkUnavailableFlag(!available)
+        // The core parks retries while offline and wakes them with fresh backoff.
+        adapter?.client.setNetworkAvailable(available)
+        // An MDM restart may have stopped the engine before the path went away.
+        // Resume that pending policy restart; ordinary handovers never stop it.
+        if available, restartPending, !isRestartInProgress {
+            scheduleRestart(after: 0)
+        }
+        if change.networkChanged {
+            // The core coalesces changes and sweeps stale connections/dials. Keep
+            // delivering events while reconnecting so a second SIM switch is not lost.
+            adapter?.client.notifyNetworkChange()
+        }
+    }
 
-        // Handle wifi <-> cellular transitions
-        let newNetworkType: NWInterface.InterfaceType? = {
-            if path.usesInterfaceType(.wifi) {
-                return .wifi
-            } else if path.usesInterfaceType(.cellular) {
-                return .cellular
-            } else {
-                return nil
+    /// Starts the status line and, with trace logs, the exit peer stats. Must run on `monitorQueue`.
+    private func noteNetworkEvent() {
+        scheduleStatusLog()
+        if traceLogsActive {
+            startExitPeerStats()
+        }
+    }
+
+    /// Keeps the interface re-check running only while NetworkReconnectionState needs it.
+    /// Each tick goes through handleNetworkChange, which calls this again. Must run on `monitorQueue`.
+    private func updateInterfaceRecheck(restartBackoff: Bool = false) {
+        let wasRunning = interfaceRecheck.isRunning
+        if restartBackoff {
+            interfaceRecheck.cancel()
+        }
+        interfaceRecheck.update(needed: reconnection.needsInterfaceRecheck) { [weak self] in
+            guard let self, let monitor = self.pathMonitor else { return }
+            self.handleNetworkChange(path: monitor.currentPath, source: .recheck)
+        }
+        if !wasRunning, interfaceRecheck.isRunning {
+            AppLogger.shared.log("Interface recheck: started, no network on an untrusted path monitor")
+        } else if wasRunning, !interfaceRecheck.isRunning {
+            AppLogger.shared.log("Interface recheck: stopped, available=\(latestPathIsSatisfied), trusted=\(reconnection.isPathMonitorTrusted), active=\(reconnection.isActive)")
+        }
+    }
+
+    /// Publishes the reasserting flag only when it changes. Must run on `monitorQueue`.
+    private func applyReasserting() {
+        let value = reconnection.isReasserting
+        guard reasserting != value else { return }
+        AppLogger.shared.log("Reasserting: \(value)")
+        reasserting = value
+    }
+
+    /// Logs one status line after the network has been quiet for `statusLogDelay`.
+    /// A newer network event replaces the pending line. Must run on `monitorQueue`.
+    private func scheduleStatusLog() {
+        statusLogWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.statusLogWorkItem = nil
+            self.logStatus()
+        }
+        statusLogWorkItem = workItem
+        monitorQueue.asyncAfter(deadline: .now() + Self.statusLogDelay, execute: workItem)
+    }
+
+    /// Samples exit peer stats after a network event. A dead WireGuard session under a live
+    /// relay shows as tx growing while rx and the handshake stand still. A new event restarts
+    /// the count and keeps the running timer, so repeated events cannot starve the samples.
+    /// Must run on `monitorQueue`.
+    private func startExitPeerStats() {
+        exitPeerStatsSamplesLeft = Self.exitPeerStatsSamples
+        if exitPeerStatsWorkItem == nil {
+            scheduleNextExitPeerStats()
+        }
+    }
+
+    private func scheduleNextExitPeerStats() {
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.exitPeerStatsWorkItem = nil
+            self.logExitPeerStats()
+            self.exitPeerStatsSamplesLeft -= 1
+            if self.exitPeerStatsSamplesLeft > 0 {
+                self.scheduleNextExitPeerStats()
             }
-        }()
-
-        // Check if network type changed (only if both current and new types are known)
-        let networkTypeChanged: Bool
-        if let current = currentNetworkType, let newType = newNetworkType {
-            networkTypeChanged = current != newType
-        } else {
-            networkTypeChanged = false
         }
+        exitPeerStatsWorkItem = workItem
+        monitorQueue.asyncAfter(deadline: .now() + Self.exitPeerStatsInterval, execute: workItem)
+    }
 
-        if networkTypeChanged {
-            AppLogger.shared.log("Network type changed: \(String(describing: currentNetworkType)) -> \(String(describing: newNetworkType))")
+    private func logExitPeerStats() {
+        guard let adapter else { return }
+        do {
+            try adapter.client.refreshWireGuardStats()
+        } catch {
+            AppLogger.shared.log("Exit peer stats failed: \(error.localizedDescription)")
+            return
         }
+        guard let status = adapter.client.getStatusDetails() else { return }
+        for i in 0..<status.size() {
+            guard let peer = status.get(i), Self.isExitPeer(peer) else { continue }
+            AppLogger.shared.log("Exit peer stats: \(peer.pubKey.prefix(5)) \(peer.connStatus) handshake=\(peer.lastWireguardHandshake) rx=\(peer.bytesRx) tx=\(peer.bytesTx)")
+        }
+    }
 
-        // Restart if network type changed OR recovering from network unavailability
-        // (even if returning to the same interface type, the connection may be stale)
-        // This must happen regardless of network type (wifi/cellular/other)
-        if networkTypeChanged || shouldRestartDueToRecovery {
-            AppLogger.shared.log("Scheduling restart: networkTypeChanged=\(networkTypeChanged), shouldRestartDueToRecovery=\(shouldRestartDueToRecovery)")
+    private static func isExitPeer(_ peer: NetBirdSDKPeerInfo) -> Bool {
+        let routes = peer.getRouteDetails()
+        return (0..<(routes?.size() ?? 0)).contains { index in
+            guard let route = routes?.get(index)?.route else { return false }
+            return route == "0.0.0.0/0" || route == "::/0"
+        }
+    }
 
-            // A restart already in progress cannot absorb a new path. Remember it
-            // and run another reconciliation after the current transaction ends.
-            if isRestartInProgress {
-                restartPending = true
-                if let newType = newNetworkType {
-                    currentNetworkType = newType
-                }
-                return
+    /// Handshake and traffic counters are left out: this read does not refresh them.
+    private func logStatus() {
+        guard let adapter, let status = adapter.client.getStatusDetails() else { return }
+        var connectedCount = 0
+        var relayedCount = 0
+        var exitPeers: [String] = []
+        for i in 0..<status.size() {
+            guard let peer = status.get(i) else { continue }
+            let isConnected = peer.connStatus == "Connected"
+            if isConnected {
+                connectedCount += 1
+                if peer.relayed { relayedCount += 1 }
             }
-
-            // Cancel any pending restart from previous rapid change
-            restartRetryCount = 0
-            scheduleRestart(after: 1.0)
+            if Self.isExitPeer(peer) {
+                exitPeers.append("\(peer.pubKey.prefix(5)) \(peer.connStatus) relayed=\(peer.relayed) since=\(peer.connStatusUpdate)")
+            }
         }
-
-        // Update current network type only if known
-        if let newType = newNetworkType {
-            currentNetworkType = newType
-        }
+        AppLogger.shared.log("Status after network event: state=\(adapter.clientState), peers=\(connectedCount)/\(status.size()), relayed=\(relayedCount), exit=\(exitPeers)")
     }
 
     /// Runs one serialized engine stop/start transaction against the latest usable path.
@@ -672,11 +823,16 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
 
+        // MDM is the only completion owner: updates coalesce to the latest
+        // policy, so recovery publishes one policy-applied notification.
+        if let onRestarted { restartCompletion = onRestarted }
+
         if isRestartInProgress {
             AppLogger.shared.log("restartClient: queuing follow-up - restart already in progress")
             restartPending = true
             return
         }
+        restartPending = false
         AppLogger.shared.log("restartClient: starting restart sequence")
         let lifecycle = tunnelGeneration
         isRestartInProgress = true
@@ -750,7 +906,16 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
 
             AppLogger.shared.log("restartClient: starting client")
-            self.adapter?.start { [weak self] error in
+            self.adapter?.start(onConnectionChanged: { [weak self] state in
+                self?.monitorQueue.async {
+                    // Keep ownership after the restart transaction finishes, but
+                    // reject notifications from engines replaced by a later restart.
+                    guard let self, self.isCurrentGeneration(lifecycle), self.reconnection.isActive,
+                          self.restartGeneration == generation else { return }
+                    self.reconnection.connectionChanged(state)
+                    self.applyReasserting()
+                }
+            }) { [weak self] error in
                 // Cancel timeout whether start succeeds or not
                 timeoutWorkItem.cancel()
 
@@ -792,7 +957,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                     // A restart that finished into a teardown has not put any
                     // policy into force, so it must not report that it did.
                     if self.isCurrentGeneration(lifecycle) {
-                        onRestarted?()
+                        // A policy restart may replace a still-pending initial start
+                        // after its guard expires. Only the replacement may finish it.
+                        self.endInitialStart()
+                        self.completeTunnelStart(with: nil, settingsSession: self.armedStartSession)
+                        let completion = self.restartCompletion
+                        self.restartCompletion = nil
+                        completion?()
                     }
                     self.restartRetryCount = 0
                     self.updateWidgetStatus("connected")
@@ -814,8 +985,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         userDefaults?.synchronize()
 
         let content = UNMutableNotificationContent()
-        content.title = "MDM policy applied"
-        content.body = "NetBird configuration was updated by your IT policy."
+        content.title = String(localized: "MDM policy applied")
+        content.body = String(localized: "NetBird configuration was updated by your IT policy.")
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: GlobalConstants.notificationMDMPolicyApplied,
@@ -839,6 +1010,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         activeRestartGeneration = nil
 
         guard schedulePending else {
+            restartCompletion = nil
             restartPending = false
             return
         }
@@ -863,11 +1035,17 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// newer path change, or newer restart invalidates/cancels the queued work.
     /// Must be called on monitorQueue.
     private func scheduleRestartRetry(afterFailureOf generation: UInt64) {
-        guard !isTunnelStopping, latestPathIsSatisfied else { return }
+        guard !isTunnelStopping else { return }
+        // An outage must park recovery, not discard it after the engine stopped.
+        guard latestPathIsSatisfied else {
+            restartPending = true
+            return
+        }
 
         guard restartRetryCount < Self.restartMaxRetries else {
             AppLogger.shared.log("restartClient: exhausted \(Self.restartMaxRetries) retries - tearing down tunnel")
             restartRetryCount = 0
+            restartCompletion = nil
             cancelTunnelWithError(NSError(
                 domain: "io.netbird.NetbirdNetworkExtension",
                 code: 1005,
@@ -885,8 +1063,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let workItem = DispatchWorkItem { [weak self] in
             guard let self = self,
                   !self.isTunnelStopping,
-                  self.latestPathIsSatisfied,
                   self.restartGeneration == generation else { return }
+            guard self.latestPathIsSatisfied else {
+                self.restartPending = true
+                self.networkChangeWorkItem = nil
+                return
+            }
             self.networkChangeWorkItem = nil
             self.restartClient()
         }
@@ -901,6 +1083,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     func signalLoginRequired() {
         let userDefaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         userDefaults?.set(true, forKey: GlobalConstants.keyLoginRequired)
+        userDefaults?.set(true, forKey: GlobalConstants.keyWidgetLoginRequired)
         userDefaults?.synchronize()
         AppLogger.shared.log("Login required flag set in shared container")
 
@@ -914,8 +1097,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // (always .notDetermined), not the containing app's granted permission.
         // Attempt delivery unconditionally and let the system reject if needed.
         let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("notification_login_required_title", value: "VPN Disconnected", comment: "")
-        content.body = NSLocalizedString("notification_login_required_body", value: "Re-authentication required. Tap to log in and restore your VPN connection.", comment: "")
+        content.title = String(localized: "VPN Disconnected")
+        content.body = String(localized: "Re-authentication required. Tap to log in and restore your VPN connection.")
         content.sound = .default
 
         // Delayed so the main app process (if backgrounded) can cancel this pending request
@@ -1079,8 +1262,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let adapter = adapter else { return }
         do {
             try adapter.client.selectRoute(id)
+            AppLogger.shared.log("Route selected: \(NetworkSettingsLogLine.name(id))")
         } catch {
-            AppLogger.shared.log("Failed to select route: \(error.localizedDescription)")
+            AppLogger.shared.log("Failed to select route \(NetworkSettingsLogLine.name(id)): \(error.localizedDescription)")
         }
     }
 
@@ -1088,8 +1272,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let adapter = adapter else { return }
         do {
             try adapter.client.deselectRoute(id)
+            AppLogger.shared.log("Route deselected: \(NetworkSettingsLogLine.name(id))")
         } catch {
-            AppLogger.shared.log("Failed to deselect route: \(error.localizedDescription)")
+            AppLogger.shared.log("Failed to deselect route \(NetworkSettingsLogLine.name(id)): \(error.localizedDescription)")
         }
     }
 
@@ -1116,6 +1301,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func wake() {
+        // Sockets can go stale while the device sleeps: let the core check its heartbeats.
+        NetBirdSDKCheckHeartbeatsNow()
+        monitorQueue.async { [weak self] in
+            guard let self, self.reconnection.isActive, let monitor = self.pathMonitor else { return }
+            // Wake alone does not prove sockets are stale. Reconcile the path,
+            // preserving healthy connections and leaving liveness to the core.
+            self.handleNetworkChange(path: monitor.currentPath, source: .wake)
+        }
     }
 
     /// Writes the resolved VPN status to shared UserDefaults and triggers a widget reload.
@@ -1132,6 +1325,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let defaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
         defaults?.set(status, forKey: GlobalConstants.keyWidgetVPNStatus)
+        if status == "connected" {
+            defaults?.set(false, forKey: GlobalConstants.keyWidgetLoginRequired)
+        }
         AppLogger.shared.log("updateWidgetStatus: \(status)")
         // For "connected", delay the reload by 1 s so the NE connection status has time
         // to propagate from the tunnel process to the widget extension process before
@@ -1149,14 +1345,49 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    func setTunnelSettings(tunnelNetworkSettings: NEPacketTunnelNetworkSettings) {
-        setTunnelNetworkSettings(tunnelNetworkSettings) { error in
-            if let error = error {
-                AppLogger.shared.log("Error assigning routes: \(error.localizedDescription)")
-                return
-            }
-            AppLogger.shared.log("Routes set successfully.")
+    /// Called by the settings manager once the OS has accepted `settings`.
+    func tunnelSettingsApplied(_ settings: NEPacketTunnelNetworkSettings) {
+        monitorQueue.async { [weak self] in
+            self?.scheduleSettingsLog(settings)
         }
+    }
+
+    /// Go applies one route list per prefix and sends no end signal, so printing each list
+    /// would grow with the square of the route count. Logs only the last list of a burst.
+    /// Must run on `monitorQueue`.
+    private func scheduleSettingsLog(_ settings: NEPacketTunnelNetworkSettings) {
+        settingsLogWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.settingsLogWorkItem = nil
+            self.logSettings(settings)
+        }
+        settingsLogWorkItem = workItem
+        monitorQueue.asyncAfter(deadline: .now() + Self.settingsLogDelay, execute: workItem)
+    }
+
+    private func logSettings(_ settings: NEPacketTunnelNetworkSettings) {
+        let ipv4Routes: [String] = settings.ipv4Settings?.includedRoutes?.map { route in
+            let prefixLength = route.destinationSubnetMask
+                .split(separator: ".")
+                .compactMap { UInt8($0) }
+                .reduce(0) { $0 + $1.nonzeroBitCount }
+            return "\(route.destinationAddress)/\(prefixLength)"
+        } ?? []
+        let ipv6Routes: [String] = settings.ipv6Settings?.includedRoutes?.map {
+            "\($0.destinationAddress)/\($0.destinationNetworkPrefixLength)"
+        } ?? []
+        let dns = settings.dnsSettings
+        let line = NetworkSettingsLogLine.make(
+            ipv4Routes: ipv4Routes,
+            ipv6Routes: ipv6Routes,
+            previousRoutes: loggedRoutes,
+            dnsServers: dns?.servers ?? [],
+            matchDomains: dns?.matchDomains ?? [],
+            searchDomains: dns?.searchDomains ?? []
+        )
+        loggedRoutes = ipv4Routes + ipv6Routes
+        AppLogger.shared.log("Network settings applied: \(line)")
     }
 
     // MARK: - MDM managed-configuration observer
@@ -1354,3 +1585,16 @@ func initializeLogging(loglevel: String) {
        AppLogger.shared.log("Failed to initialize log: \(actualError.localizedDescription)")
    }
 }
+
+#if os(iOS)
+extension PacketTunnelProvider: CTTelephonyNetworkInfoDelegate {
+    func dataServiceIdentifierDidChange(_ identifier: String) {
+        // CoreTelephony calls on a global queue. Read the current service on our
+        // queue rather than trusting a potentially superseded callback argument.
+        monitorQueue.async { [weak self] in
+            guard let self, let monitor = self.pathMonitor else { return }
+            self.handleNetworkChange(path: monitor.currentPath, source: .dataSIM)
+        }
+    }
+}
+#endif

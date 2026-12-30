@@ -136,7 +136,7 @@ struct ExitNodeSelectorCard: View {
     private var dropdown: some View {
         ScrollView {
             VStack(spacing: 0) {
-                dropdownRow(title: "None", isSelected: routeViewModel.selectedExitNode == nil) {
+                dropdownRow(title: String(localized: "None"), isSelected: routeViewModel.selectedExitNode == nil) {
                     select(nil)
                 }
 
@@ -204,8 +204,8 @@ struct ExitNodeSelectorCard: View {
     // MARK: - State
 
     private var subtitle: String {
-        guard isAvailable else { return "No exit nodes available" }
-        return routeViewModel.selectedExitNode?.name ?? "None"
+        guard isAvailable else { return String(localized: "No exit nodes available") }
+        return routeViewModel.selectedExitNode?.name ?? String(localized: "None")
     }
 
     private var iconColor: Color {

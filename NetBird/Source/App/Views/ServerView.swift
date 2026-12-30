@@ -101,7 +101,7 @@ struct ServerView: View {
 
             Section {
                 DisclosureGroup("Add this device with a setup key", isExpanded: $showSetupKeyField) {
-                    TextField("0EF79C2F-DEE1-419B-BFC8-1BF529332998", text: $setupKey)
+                    TextField(GlobalConstants.setupKeyPlaceholder, text: $setupKey)
                         .disableAutocorrection(true)
                         .autocapitalization(.allCharacters)
                         .disabled(isAddDeviceToggleDisabled)
