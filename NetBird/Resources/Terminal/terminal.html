@@ -127,8 +127,13 @@ var TERMINAL_THEME = {
     post('terminalResize', { cols: term.cols, rows: term.rows });
   }
 
+  // True while old output is replayed. xterm answers the terminal queries in it
+  // again, and the program that asked is long past waiting for the answer.
+  var replaying = false;
+
   // Forward keystrokes to the native side.
   term.onData(function (data) {
+    if (replaying) return;
     post('terminalInput', { data: data });
   });
 
@@ -154,13 +159,32 @@ var TERMINAL_THEME = {
     term.reset();
   };
 
+  function decodeBase64(b64) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
   // Called from Swift with base64-encoded UTF-8 bytes from the SSH session.
   window.writeFromHost = function (b64) {
     try {
-      var bin = atob(b64);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      term.write(bytes);
+      term.write(decodeBase64(b64));
+    } catch (e) {
+      term.write('\r\n[terminal decode error]\r\n');
+    }
+  };
+
+  // Called from Swift with the scrollback when the view re-attaches to an
+  // existing session. Shows it without sending anything back to the session.
+  window.replayFromHost = function (b64) {
+    try {
+      var bytes = decodeBase64(b64);
+      // xterm parses writes in order and asynchronously, so the flag is flipped
+      // from write callbacks: live output before and after the replay still
+      // gets its answers.
+      term.write('', function () { replaying = true; });
+      term.write(bytes, function () { replaying = false; });
     } catch (e) {
       term.write('\r\n[terminal decode error]\r\n');
     }
