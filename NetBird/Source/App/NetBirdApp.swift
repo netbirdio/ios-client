@@ -199,6 +199,11 @@ struct NetBirdApp: App {
                         // on at the next one, it would connect or disconnect long after the tap.
                         pendingURL = nil
                     }
+                    .onReceive(NotificationCenter.default.publisher(for: AppActionInbox.didSubmit)) { _ in
+                        if UIApplication.shared.applicationState == .active {
+                            startActivation(viewModel: viewModel)
+                        }
+                    }
                     .onReceive(NotificationCenter.default.publisher(for: .netbirdLoginNotificationTapped)) { _ in
                         viewModel.showAuthenticationRequired = true
                     }
@@ -294,6 +299,9 @@ struct NetBirdApp: App {
                 pendingURL = nil
                 handleWidgetURL(url, viewModel: viewModel)
             }
+            if let pending = AppActionInbox.shared.take() {
+                pending.completion(handleAppAction(pending.action, viewModel: viewModel))
+            }
             #endif
             viewModel.checkExtensionState()
             #if os(iOS)
@@ -352,6 +360,26 @@ struct NetBirdApp: App {
             viewModel.close()
         case .none:
             break
+        }
+    }
+
+    private func handleAppAction(_ action: AppAction, viewModel: ViewModel) -> Result<String, AppActionError> {
+        viewModel.refreshMDMRestrictions()
+        let context = AppActionContext(
+            profiles: ProfileManager.shared.listProfiles(),
+            profilesManaged: viewModel.mdmRestrictions.features.disableProfiles,
+            loginInProgress: viewModel.networkExtensionAdapter.loginInProgress
+        )
+        switch AppActionResolution.resolve(action, in: context) {
+        case .switchProfile(let id):
+            do {
+                try viewModel.switchProfile(toID: id)
+                return .success(String(localized: "Switched to \(viewModel.activeProfileName). Connect NetBird VPN to use it."))
+            } catch {
+                return .failure(AppActionError(error.localizedDescription))
+            }
+        case .refused(let reason):
+            return .failure(AppActionError(reason))
         }
     }
     #endif
