@@ -327,4 +327,54 @@ final class LoginAttemptTests: XCTestCase {
         XCTAssertFalse(adapter.loginSucceeded)
         XCTAssertEqual(adapter.loginAttemptToken, attempts.last)
     }
+
+    // MARK: - Login in progress
+
+    /// The profile must not change before the login has saved its result to it.
+    func testLoginIsInProgressBeforeAndAfterTheBrowser() {
+        let adapter = NetworkExtensionAdapter()
+        XCTAssertFalse(adapter.loginInProgress)
+
+        let attempt = adapter.beginLoginAttempt(with: nil)
+        XCTAssertFalse(adapter.showBrowser)
+        XCTAssertTrue(adapter.loginInProgress)
+
+        openBrowser(adapter)
+        // Closed by the user while the SDK still registers the peer.
+        adapter.showBrowser = false
+        XCTAssertTrue(adapter.loginInProgress)
+
+        adapter.applyLoginFailure("token exchange failed", attempt: attempt, browserPhaseStarted: true)
+        XCTAssertFalse(adapter.loginInProgress)
+    }
+
+    func testLoginStaysInProgressForTheIPCFallback() {
+        let adapter = NetworkExtensionAdapter()
+        let attempt = adapter.beginLoginAttempt(with: nil)
+
+        adapter.applyLoginFailure("failed to get OAuth flow", attempt: attempt, browserPhaseStarted: false)
+        XCTAssertTrue(adapter.loginInProgress)
+
+        // The fallback got no URL either: the login ends with a plain VPN start.
+        XCTAssertTrue(adapter.startVPNAfterLoginIfCurrent(attempt: attempt))
+        XCTAssertFalse(adapter.loginInProgress)
+    }
+
+    func testCancelEndsTheLogin() {
+        let adapter = NetworkExtensionAdapter()
+        _ = adapter.beginLoginAttempt(with: nil)
+        adapter.cancelLogin()
+        XCTAssertFalse(adapter.loginInProgress)
+    }
+
+    func testResultOfReplacedAttemptKeepsTheNewLoginInProgress() {
+        let adapter = NetworkExtensionAdapter()
+        let old = adapter.beginLoginAttempt(with: nil)
+        _ = adapter.beginLoginAttempt(with: nil)
+
+        adapter.applyLoginFailure("context canceled", attempt: old, browserPhaseStarted: true)
+        adapter.applyLoginSuccess(attempt: old)
+
+        XCTAssertTrue(adapter.loginInProgress)
+    }
 }

@@ -60,6 +60,10 @@ struct ProfilesListView: View {
             viewModel.refreshMDMRestrictions()
             loadProfiles()
         }
+        .onReceive(NotificationCenter.default.publisher(for: ProfileManager.profilesDidChange)) { _ in
+            // A shortcut or quick action can switch the profile while this list is open.
+            loadProfiles()
+        }
         .sheet(isPresented: $showAddSheet) {
             AddProfileSheet {
                 loadProfiles()
@@ -261,27 +265,8 @@ struct ProfilesListView: View {
     }
 
     private func switchToProfile(_ profile: Profile) {
-        // Re-read first: a policy that arrived while the confirmation alert was
-        // open would otherwise disconnect the user here and only then have the
-        // switch rejected by the Go manager.
-        viewModel.refreshMDMRestrictions()
-        guard !profilesManaged else {
-            errorMessage = String(localized: "Profile management is disabled by your organization.")
-            showErrorAlert = true
-            return
-        }
-
-        viewModel.performClose()
-
         do {
-            try ProfileManager.shared.switchProfile(id: profile.id)
-            viewModel.switchConnectionInfo(toID: profile.id)
-            viewModel.reloadConfiguration()
-            viewModel.activeProfileName = ProfileManager.shared.getActiveProfileName()
-            if let url = ProfileManager.shared.managementURL(forID: profile.id) {
-                Preferences.saveManagementURL(url)
-            }
-            loadProfiles()
+            try viewModel.switchProfile(toID: profile.id)
         } catch {
             errorMessage = error.localizedDescription
             showErrorAlert = true
@@ -291,7 +276,6 @@ struct ProfilesListView: View {
     private func removeProfile(_ profile: Profile) {
         do {
             try ProfileManager.shared.removeProfile(id: profile.id)
-            loadProfiles()
         } catch {
             errorMessage = error.localizedDescription
             showErrorAlert = true

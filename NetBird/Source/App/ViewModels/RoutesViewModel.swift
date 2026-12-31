@@ -182,18 +182,59 @@ class RoutesViewModel: ObservableObject {
             }
         }
 
-    func getRoutes() {
+    /// How a route read ended.
+    enum RouteReadOutcome {
+        /// The reply is now the cached list.
+        case applied
+        /// Dropped: a newer read, a selection or a disconnect came in between.
+        case superseded
+        case failed
+    }
+
+    /// Reads the network map and returns once a reply is in the cache. False when the
+    /// extension did not answer, or when newer reads and writes kept replacing this one.
+    @MainActor
+    func refreshRoutes() async -> Bool {
+        // On launch the connection screen and the network map notifications read the
+        // routes too, and each read replaces the one before it.
+        for _ in 0..<5 {
+            guard !Task.isCancelled else { return false }
+            let outcome = await withCheckedContinuation { continuation in
+                getRoutes { continuation.resume(returning: $0) }
+            }
+            switch outcome {
+            case .applied: return true
+            case .failed: return false
+            case .superseded: continue
+            }
+        }
+        return false
+    }
+
+    /// - Parameter completion: called once on the main queue, on every path.
+    func getRoutes(completion: ((RouteReadOutcome) -> Void)? = nil) {
         routeReadGeneration &+= 1
         let generation = routeReadGeneration
         // Hop to main before touching the generation and @Published state: this completion
         // runs on whatever queue the extension replies on.
         networkExtensionAdapter.getRoutes { [weak self] result in
             DispatchQueue.main.async {
-                guard let self, self.routeReadGeneration == generation else { return }
+                guard let self, self.routeReadGeneration == generation else {
+                    completion?(.superseded)
+                    return
+                }
                 switch result {
                 case .success(let details):
                     self.routeInfo = details.routeSelectionInfo
+                    #if os(iOS)
+                    // Offered by the Shortcuts exit node picker while the tunnel is down.
+                    Preferences.sharedUserDefaults()?.set(
+                        ExitNodeSelection.exitNodes(in: details.routeSelectionInfo).map(\.name),
+                        forKey: GlobalConstants.keyWidgetExitNodes
+                    )
+                    #endif
                     print("Route count: \(details.routeSelectionInfo.count)")
+                    completion?(.applied)
                 case .failure(let error):
                     // A request that never reached the core says nothing about the network
                     // map, so the cached list stands. Only an answer from the core — an
@@ -202,6 +243,7 @@ class RoutesViewModel: ObservableObject {
                     // leaves valid routes alone, and `clearRoutes()` remains the one path
                     // that empties them on a real disconnect.
                     print("Failed to read routes, keeping the cached list: \(error.localizedDescription)")
+                    completion?(.failed)
                 }
             }
         }

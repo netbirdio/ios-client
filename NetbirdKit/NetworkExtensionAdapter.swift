@@ -121,6 +121,11 @@ public class NetworkExtensionAdapter: ObservableObject {
     /// callbacks armed for one attempt capture the value and compare before acting, so a
     /// stale timer or a stopped flow can never touch a newer attempt.
     public private(set) var loginAttemptToken = 0
+    /// True from the start of a login attempt until it succeeded, failed or was
+    /// cancelled. `showBrowser` covers less: it is false while the attempt waits for its
+    /// URL, and again while the SDK finishes after the browser closed. The attempt saves
+    /// its result to the active profile, which must not change before that. Main queue only.
+    public private(set) var loginInProgress = false
     /// Authorization URL of the in-flight login, used to locate the SDK's loopback
     /// listener when deciding whether a closed browser means "cancelled".
     private var pendingAuthorizeURL: String?
@@ -816,6 +821,7 @@ public class NetworkExtensionAdapter: ObservableObject {
             return false
         }
         guard !showBrowser else { return false }
+        loginInProgress = false
         logger.info("loginIfRequired: IPC failed (extension not running), starting VPN to launch extension")
         startVPNConnection()
         return true
@@ -860,6 +866,7 @@ public class NetworkExtensionAdapter: ObservableObject {
         pendingAuth = auth
         loginAttemptToken += 1
         loginSucceeded = false
+        loginInProgress = true
         return loginAttemptToken
     }
 
@@ -876,6 +883,7 @@ public class NetworkExtensionAdapter: ObservableObject {
         persist()
         logger.info("performLogin: SDK login succeeded")
         loginSucceeded = true
+        loginInProgress = false
         pendingAuth = nil
         pendingAuthorizeURL = nil
         // Nothing is left to do on the SDK's success page, so close it
@@ -909,7 +917,9 @@ public class NetworkExtensionAdapter: ObservableObject {
         logger.error("performLogin: SDK login failed: \(message, privacy: .public)")
         pendingAuth = nil
         pendingAuthorizeURL = nil
+        // Before the browser phase the attempt goes on with the IPC fallback.
         guard browserPhaseStarted else { return }
+        loginInProgress = false
         // "peer is already registered by a different User or a Setup
         // Key" means the account that signed in does not own this
         // profile's peer. Report it rather than "repairing" it: the
@@ -944,6 +954,7 @@ public class NetworkExtensionAdapter: ObservableObject {
         loginAttemptToken += 1
         pendingAuthorizeURL = nil
         loginSucceeded = false
+        loginInProgress = false
         showBrowser = false
     }
 

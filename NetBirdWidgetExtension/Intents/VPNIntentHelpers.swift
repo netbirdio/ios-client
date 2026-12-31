@@ -59,6 +59,65 @@ enum VPNIntentHelpers {
         return true
     }
 
+    enum MessageError: LocalizedError {
+        case noSession
+        case noReply
+
+        var errorDescription: String? {
+            switch self {
+            case .noSession: return String(localized: "NetBird VPN is not running.")
+            case .noReply: return String(localized: "NetBird VPN did not answer.")
+            }
+        }
+    }
+
+    /// Sends one of the tunnel provider's app messages ("GetRoutes",
+    /// "Select-<id>", "Deselect-<id>") and returns its reply. Bounded like the
+    /// app's route requests: an extension that never answers fails the call
+    /// instead of stalling the intent.
+    static func sendMessage(_ message: String, manager: NETunnelProviderManager,
+                            timeout: TimeInterval = 10) async throws -> Data? {
+        guard let session = manager.connection as? NETunnelProviderSession,
+              let data = message.data(using: .utf8) else {
+            throw MessageError.noSession
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            let lock = NSLock()
+            var done = false
+            let finish: (Result<Data?, Error>) -> Void = { result in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !done else { return }
+                done = true
+                continuation.resume(with: result)
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                finish(.failure(MessageError.noReply))
+            }
+            do {
+                try session.sendProviderMessage(data) { reply in finish(.success(reply)) }
+            } catch {
+                finish(.failure(error))
+            }
+        }
+    }
+
+    /// Reads the network map from the running tunnel.
+    static func routes(manager: NETunnelProviderManager) async throws -> [RoutesSelectionInfo] {
+        guard let reply = try await sendMessage("GetRoutes", manager: manager) else {
+            throw MessageError.noReply
+        }
+        let routes = try RoutesSelectionDetails(providerReply: reply).routeSelectionInfo
+        defaults?.set(ExitNodeSelection.exitNodes(in: routes).map(\.name), forKey: WidgetConstants.keyExitNodes)
+        return routes
+    }
+
+    /// Whether MDM manages networks, as the app last saw it. Exit node
+    /// actions are refused then, like the hidden Resources tab in the app.
+    static var networksManaged: Bool {
+        defaults?.bool(forKey: WidgetConstants.keyNetworksManaged) ?? false
+    }
+
     @discardableResult
     static func waitForStableState(manager: NETunnelProviderManager) async -> WidgetVPNStatus {
         let deadline = Date().addingTimeInterval(WidgetConstants.pollTimeout)
