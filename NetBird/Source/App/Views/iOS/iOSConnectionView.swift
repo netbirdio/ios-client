@@ -12,6 +12,8 @@ import NetworkExtension
 
 struct iOSConnectionView: View {
     @EnvironmentObject var viewModel: ViewModel
+    @ObservedObject private var filesVM = FilesViewModel.shared
+    var onOpenFiles: () -> Void = {}
     @State private var fqdnCopied = false
     @State private var ipv4Copied = false
     @State private var ipv6Copied = false
@@ -113,6 +115,12 @@ struct iOSConnectionView: View {
                     // selector. Both live in the layout flow rather than an overlay so the
                     // banner can never cover the selector.
                     VStack(spacing: 12) {
+                        if !filesVM.unansweredOffers.isEmpty {
+                            FileDropOffersCard(offers: filesVM.unansweredOffers, onOpen: onOpenFiles)
+                                .padding(.horizontal, 16)
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+
                         if viewModel.vpnDisplayState == .connected && !viewModel.isInternetConnected {
                             NetworkWarningBanner()
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -195,6 +203,11 @@ struct iOSConnectionView: View {
             // with no tunnel session fails instead of answering "zero routes", and a failed
             // read leaves the cached list alone (see RoutesViewModel.getRoutes).
             viewModel.routeViewModel.getRoutes()
+            filesVM.bind(adapter: viewModel.networkExtensionAdapter)
+            filesVM.startPolling()
+        }
+        .onDisappear {
+            filesVM.stopPolling()
         }
     }
 
@@ -273,3 +286,64 @@ struct iOSConnectionView: View {
 }
 
 #endif
+
+/// Incoming file offers still waiting for an answer, so they are seen without
+/// opening the Files tab. One offer is named; several are counted.
+struct FileDropOffersCard: View {
+    let offers: [FileDropTransferInfo]
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                Image(systemName: "arrow.down.doc")
+                    .foregroundColor(Color(.systemGreen))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Color("TextPrimary"))
+                    Text(verbatim: detail)
+                        .font(.system(size: 14))
+                        .foregroundColor(Color("TextSecondary"))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color("TextSecondary"))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color("BgPeerCard"))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color("TextSecondary").opacity(0.2))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var title: String {
+        if offers.count == 1 {
+            return NSLocalizedString("file_drop_home_offer", value: "1 incoming offer", comment: "")
+        }
+        let format = NSLocalizedString("file_drop_home_offers", value: "%d incoming offers",
+                                       comment: "count of offers waiting for an answer")
+        return String(format: format, offers.count)
+    }
+
+    private var detail: String {
+        guard offers.count == 1, let offer = offers.first else {
+            return NSLocalizedString("file_drop_home_review", value: "Tap to review", comment: "")
+        }
+        let format = NSLocalizedString("file_drop_home_offer_from", value: "%1$@ wants to send %2$@",
+                                       comment: "peer name, what is being offered")
+        return String(format: format, offer.peerName, FileDropFormat.title(for: offer))
+    }
+}

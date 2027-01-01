@@ -74,6 +74,12 @@ struct GlobalConstants {
     /// it with a GetRoutes round-trip.
     static let darwinNotificationNetworkMapChanged = "io.netbird.networkMapChanged"
 
+    /// Darwin notification posted by the network extension when a file drop
+    /// offer arrives or a transfer settles. The transfer list lives in the
+    /// extension, so this is how the app learns there is something new to read
+    /// without polling an idle list. Carries no payload.
+    static let darwinNotificationFileDropChanged = "io.netbird.fileDropChanged"
+
     // Local notification identifiers
     static let notificationLoginRequired = "netbird.login.required"
     static let notificationMDMPolicyApplied = "netbird.mdm.policyApplied"
