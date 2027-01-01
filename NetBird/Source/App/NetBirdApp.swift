@@ -91,6 +91,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         configureFirebaseIfNeeded()
         reportPreviousGoCrashIfNeeded()
 
+        observeSSHBrowserAuth()
+
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
@@ -102,6 +104,49 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         }
 
         return true
+    }
+
+    /// Listens for the network extension asking for a browser sign-in on behalf
+    /// of an SSH session, and for it reporting that the sign-in is over. The
+    /// extension has no UI, so both reach the app as Darwin notifications; the
+    /// callbacks are C functions and capture nothing.
+    private func observeSSHBrowserAuth() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterAddObserver(
+            center,
+            nil,
+            { _, _, _, _, _ in
+                Task { @MainActor in
+                    let defaults = UserDefaults(suiteName: GlobalConstants.userPreferencesSuiteName)
+                    guard let raw = defaults?.string(forKey: SSHBrowserAuth.urlDefaultsKey),
+                          let url = URL(string: raw) else { return }
+                    // Spent once read: a stale address must not be opened by a
+                    // later signal that failed to store its own.
+                    defaults?.removeObject(forKey: SSHBrowserAuth.urlDefaultsKey)
+                    SSHAuthBrowser.present(url)
+                }
+            },
+            SSHBrowserAuth.requiredNotification as CFString,
+            nil,
+            .deliverImmediately
+        )
+        CFNotificationCenterAddObserver(
+            center,
+            nil,
+            { _, _, _, _, _ in
+                Task { @MainActor in SSHAuthBrowser.dismiss() }
+            },
+            SSHBrowserAuth.finishedNotification as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    /// The Info.plist advertises landscape so the SSH terminal can use it; every
+    /// other screen stays portrait, which is what this reports.
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        AppOrientation.mask
     }
 
     // Show notification banner even when app is in foreground

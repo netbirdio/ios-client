@@ -10,6 +10,8 @@ struct PeerDetailSheet: View {
     @Environment(\.presentationMode) var presentationMode
 
     @State private var relativeDateText: String = ""
+    @State private var showSSHConnect = false
+    @State private var showSSHUnavailable = false
 
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -59,6 +61,21 @@ struct PeerDetailSheet: View {
                 Section {
                     detailRow("Public key", peer.pubKey)
                 }
+
+                #if os(iOS)
+                Section {
+                    Button {
+                        showSSHConnect = true
+                    } label: {
+                        Label {
+                            Text(verbatim: "SSH")
+                        } icon: {
+                            Image(systemName: "terminal")
+                        }
+                    }
+                    .disabled(peer.ip.isEmpty || peer.connStatus != "Connected")
+                }
+                #endif
             }
             .listStyle(.insetGrouped)
             .navigationTitle(peer.fqdn)
@@ -70,6 +87,35 @@ struct PeerDetailSheet: View {
             }
         }
         .onAppear { updateRelativeDate() }
+        #if os(iOS)
+        .sheet(isPresented: $showSSHConnect) {
+            // The terminal belongs to the SSH tab, and opening it from here
+            // would bury it under this sheet. So the session is handed to the
+            // tab, which comes forward and shows it once this sheet is gone —
+            // the user ends up in the terminal, as on Android.
+            SSHConnectSheet(request: .peer(name: peer.fqdn, ip: peer.ip)) { host, port, user in
+                // The peer's status said it was reachable when this sheet
+                // opened; the tunnel can still be gone by the time the form is
+                // confirmed. Storing a session that could not be dialled would
+                // leave it stuck reporting "connecting" forever.
+                guard SSHSessionRegistry.shared.canConnect else {
+                    showSSHUnavailable = true
+                    return false
+                }
+                let session = SSHSessionRegistry.shared.create(host: host, port: port, user: user)
+                SSHSessionRegistry.shared.requestOpen(id: session.id)
+                presentationMode.wrappedValue.dismiss()
+                return true
+            }
+        }
+        .alert(isPresented: $showSSHUnavailable) {
+            Alert(
+                title: Text("NetBird is not running"),
+                message: Text("Connect to NetBird before starting an SSH session."),
+                dismissButton: .default(Text("OK"))
+            )
+        }
+        #endif
     }
 
     @ViewBuilder
