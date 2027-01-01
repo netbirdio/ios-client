@@ -138,7 +138,7 @@ class FilesViewModel: ObservableObject {
 
     private func apply(_ list: [FileDropTransferInfo]) {
         transfers = list
-        relocateDelivered(list)
+        relocateReceived(list)
         scheduleTick()
     }
 
@@ -398,17 +398,24 @@ class FilesViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Delivered file relocation
+    // MARK: - Received file relocation
 
     /// Received files land in the app group container, which nothing outside
-    /// the app can browse. Once a transfer has settled, whatever it delivered
-    /// is therefore moved into the app's Documents directory, which Info.plist
-    /// exposes in the Files app as the NetBird folder, and the new locations
-    /// are remembered per transfer since the Go history keeps pointing at the
-    /// old ones. That includes the entries an interrupted transfer had already
-    /// received: they keep their place in the container otherwise, where
-    /// nobody could reach or remove them.
-    private static let relocatedKey = "netbird.filedrop.relocated"
+    /// the app can browse. They are therefore moved into the app's Documents
+    /// directory, which Info.plist exposes in the Files app as the NetBird
+    /// folder.
+    ///
+    /// What to move is read from the container itself: everything the SDK
+    /// reports as finished there, however many entries a transfer had and
+    /// however it ended. The transfer history only lists the first few
+    /// entries of a transfer and is not consulted for that. It is used for one
+    /// thing, remembering per transfer where its listed entries went, since
+    /// the history keeps pointing at the old places.
+    private static let relocatedKey = "netbird.filedrop.relocatedEntries"
+
+    private static func relocatedEntries() -> [String: [String: String]] {
+        UserDefaults.standard.dictionary(forKey: relocatedKey) as? [String: [String: String]] ?? [:]
+    }
 
     /// Returns where a transfer's received files live now: the relocated
     /// copies when the move already happened, the original delivery paths
@@ -416,10 +423,9 @@ class FilesViewModel: ObservableObject {
     /// Paths that no longer resolve are dropped: a preview or a share sheet
     /// handed a missing file shows an empty page rather than an error.
     func deliveredURLs(for transfer: FileDropTransferInfo) -> [URL] {
-        let map = UserDefaults.standard.dictionary(forKey: FilesViewModel.relocatedKey) as? [String: [String]] ?? [:]
-        let paths = map[transfer.id] ?? transfer.deliveredPaths
-        return paths
-            .map { URL(fileURLWithPath: $0) }
+        let moved = FilesViewModel.relocatedEntries()[transfer.id] ?? [:]
+        return transfer.deliveredPaths
+            .map { URL(fileURLWithPath: moved[$0] ?? $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
@@ -430,32 +436,41 @@ class FilesViewModel: ObservableObject {
             && !deliveredURLs(for: transfer).isEmpty
     }
 
-    private func relocateDelivered(_ list: [FileDropTransferInfo]) {
+    private func relocateReceived(_ list: [FileDropTransferInfo]) {
         directQueue.async {
-            let defaults = UserDefaults.standard
-            var map = defaults.dictionary(forKey: FilesViewModel.relocatedKey) as? [String: [String]] ?? [:]
+            guard let container = FilesViewModel.sharedContainerURL() else { return }
             let fileManager = FileManager.default
             guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
 
-            var changed = false
-            for transfer in list where !transfer.outgoing && !transfer.isText
-                && transfer.isTerminal && !transfer.deliveredPaths.isEmpty {
-                if map[transfer.id] != nil { continue }
+            let profileID = ProfileManager.shared.getActiveProfileID()
+            let waiting = NetBirdSDKFileDropReceivedEntries(container.path, profileID)
+                .split(separator: "\n")
+                .map(String.init)
 
-                var moved: [String] = []
-                for path in transfer.deliveredPaths {
-                    let source = URL(fileURLWithPath: path)
-                    guard fileManager.fileExists(atPath: source.path) else { continue }
-                    let destination = FilesViewModel.uniqueDestination(for: source.lastPathComponent, in: documents)
-                    do {
-                        try fileManager.moveItem(at: source, to: destination)
-                        moved.append(destination.path)
-                    } catch {
-                        AppLogger.shared.log("file drop relocation failed for \(source.lastPathComponent): \(error.localizedDescription)")
-                    }
+            let received = list.filter { !$0.outgoing && !$0.isText }
+            let receiving = received.contains { !$0.isTerminal }
+
+            var map = FilesViewModel.relocatedEntries()
+            var changed = false
+
+            for path in waiting {
+                let owner = FilesViewModel.owner(of: path, among: received, relocated: map)
+                // An entry no transfer lists may belong to one still in
+                // flight whose history has not caught up. Moving it now would
+                // lose the link to its row, so it waits for a later pass.
+                if owner == nil && receiving { continue }
+
+                let source = URL(fileURLWithPath: path)
+                let destination = FilesViewModel.uniqueDestination(for: source.lastPathComponent, in: documents)
+                do {
+                    try fileManager.moveItem(at: source, to: destination)
+                } catch {
+                    AppLogger.shared.log("file drop relocation failed for \(source.lastPathComponent): \(error.localizedDescription)")
+                    continue
                 }
-                if !moved.isEmpty {
-                    map[transfer.id] = moved
+
+                if let owner = owner {
+                    map[owner.id, default: [:]][path] = destination.path
                     changed = true
                 }
             }
@@ -468,9 +483,21 @@ class FilesViewModel: ObservableObject {
             }
 
             if changed {
-                defaults.set(map, forKey: FilesViewModel.relocatedKey)
+                UserDefaults.standard.set(map, forKey: FilesViewModel.relocatedKey)
             }
         }
+    }
+
+    /// The transfer a waiting entry belongs to. The same name can be received
+    /// again once the earlier file has been moved away, so among the transfers
+    /// listing the path only those whose entry is still unaccounted for
+    /// qualify, and the most recent of them wins.
+    private static func owner(of path: String,
+                              among received: [FileDropTransferInfo],
+                              relocated: [String: [String: String]]) -> FileDropTransferInfo? {
+        received
+            .filter { $0.deliveredPaths.contains(path) && relocated[$0.id]?[path] == nil }
+            .max { $0.createdAtMillis < $1.createdAtMillis }
     }
 
     private static func uniqueDestination(for name: String, in directory: URL) -> URL {
