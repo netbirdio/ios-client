@@ -333,12 +333,11 @@ class FilesViewModel: ObservableObject {
     /// Copies the picked files into the shared outbox so the extension can read
     /// them by path for as long as the upload runs: the picker's own access to
     /// the originals ends with the sheet, and the extension could never reach
-    /// them anyway.
-    static func stageFiles(_ urls: [URL]) -> [FileDropSendFile] {
-        guard let container = sharedContainerURL() else { return [] }
-        let batchDir = container
-            .appendingPathComponent(outboxSubdir, isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    /// them anyway. Files picked from different folders can share a name; each
+    /// gets its own.
+    static func stageFiles(_ urls: [URL], into outbox: URL? = outboxURL()) -> [FileDropSendFile] {
+        guard let outbox else { return [] }
+        let batchDir = outbox.appendingPathComponent(UUID().uuidString, isDirectory: true)
 
         let fileManager = FileManager.default
         guard (try? fileManager.createDirectory(at: batchDir, withIntermediateDirectories: true)) != nil else {
@@ -346,27 +345,54 @@ class FilesViewModel: ObservableObject {
         }
 
         var staged: [FileDropSendFile] = []
+        var taken: Set<String> = []
         for url in urls {
             let secured = url.startAccessingSecurityScopedResource()
             defer { if secured { url.stopAccessingSecurityScopedResource() } }
 
-            let destination = batchDir.appendingPathComponent(url.lastPathComponent)
+            let name = uniqueName(url.lastPathComponent, taken: taken)
+            let destination = batchDir.appendingPathComponent(name)
             do {
                 try fileManager.copyItem(at: url, to: destination)
             } catch {
                 continue
             }
+            taken.insert(name.lowercased())
 
             let attrs = try? fileManager.attributesOfItem(atPath: destination.path)
             let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
             staged.append(FileDropSendFile(
-                name: url.lastPathComponent,
+                name: name,
                 size: size,
                 contentType: contentType(for: url),
                 path: destination.path
             ))
         }
         return staged
+    }
+
+    /// Numbers a name that is already in `taken`: `photo (1).jpg`. `taken`
+    /// holds lowercased names, so two copies never meet on a file system that
+    /// ignores case. A long name is shortened to fit the number, as the sender
+    /// refuses a transfer with a name over 255 bytes.
+    static func uniqueName(_ name: String, taken: Set<String>) -> String {
+        let ext = (name as NSString).pathExtension
+        var candidate = name
+        var counter = 1
+        while taken.contains(candidate.lowercased()) {
+            var base = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+            let suffix = ext.isEmpty ? " (\(counter))" : " (\(counter)).\(ext)"
+            while !base.isEmpty, base.utf8.count + suffix.utf8.count > 255 {
+                base.removeLast()
+            }
+            candidate = base + suffix
+            counter += 1
+        }
+        return candidate
+    }
+
+    static func outboxURL() -> URL? {
+        sharedContainerURL()?.appendingPathComponent(outboxSubdir, isDirectory: true)
     }
 
     static func contentType(for url: URL) -> String {
@@ -382,8 +408,7 @@ class FilesViewModel: ObservableObject {
     /// transfer, while a crashed send never strands its copies forever.
     private func cleanupOutbox() {
         directQueue.async {
-            guard let container = FilesViewModel.sharedContainerURL() else { return }
-            let outbox = container.appendingPathComponent(FilesViewModel.outboxSubdir, isDirectory: true)
+            guard let outbox = FilesViewModel.outboxURL() else { return }
             let fileManager = FileManager.default
             guard let entries = try? fileManager.contentsOfDirectory(
                 at: outbox, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
