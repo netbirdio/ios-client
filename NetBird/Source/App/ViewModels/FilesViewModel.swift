@@ -401,10 +401,13 @@ class FilesViewModel: ObservableObject {
     // MARK: - Delivered file relocation
 
     /// Received files land in the app group container, which nothing outside
-    /// the app can browse. Completed transfers are therefore moved into the
-    /// app's Documents directory, which Info.plist exposes in the Files app as
-    /// the NetBird folder, and the new locations are remembered per transfer
-    /// since the Go history keeps pointing at the old ones.
+    /// the app can browse. Once a transfer has settled, whatever it delivered
+    /// is therefore moved into the app's Documents directory, which Info.plist
+    /// exposes in the Files app as the NetBird folder, and the new locations
+    /// are remembered per transfer since the Go history keeps pointing at the
+    /// old ones. That includes the entries an interrupted transfer had already
+    /// received: they keep their place in the container otherwise, where
+    /// nobody could reach or remove them.
     private static let relocatedKey = "netbird.filedrop.relocated"
 
     /// Returns where a transfer's received files live now: the relocated
@@ -423,7 +426,7 @@ class FilesViewModel: ObservableObject {
     /// True when the transfer has something a preview can actually open.
     func isPreviewable(_ transfer: FileDropTransferInfo) -> Bool {
         !transfer.outgoing && !transfer.isText
-            && transfer.transferState == .completed
+            && transfer.isTerminal
             && !deliveredURLs(for: transfer).isEmpty
     }
 
@@ -436,7 +439,7 @@ class FilesViewModel: ObservableObject {
 
             var changed = false
             for transfer in list where !transfer.outgoing && !transfer.isText
-                && transfer.transferState == .completed && !transfer.deliveredPaths.isEmpty {
+                && transfer.isTerminal && !transfer.deliveredPaths.isEmpty {
                 if map[transfer.id] != nil { continue }
 
                 var moved: [String] = []
