@@ -27,7 +27,7 @@ struct SSHTerminalView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                SSHTerminalWebView(controller: terminal)
+                SSHTerminalWebViewHost(controller: terminal)
                     .background(Color.black)
 
                 if terminal.showsReconnectBar {
@@ -84,6 +84,12 @@ struct SSHTerminalView: View {
                 onCancel: { terminal.cancelPrompt() }
             )
         }
+        .alert("Open this link?", isPresented: $terminal.showsLinkPrompt, presenting: terminal.linkToConfirm) { url in
+            Button("Open") { terminal.openLink(url) }
+            Button("Cancel", role: .cancel) {}
+        } message: { url in
+            Text(url.absoluteString)
+        }
         .toast(terminal.toast)
     }
 
@@ -120,11 +126,15 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
     @Published var ctrlArmed = false
     @Published var altArmed = false
     @Published var toast: String?
+    @Published var showsLinkPrompt = false
 
     private(set) var title = "SSH"
     private(set) var target = ""
+    private(set) var linkToConfirm: URL?
 
-    fileprivate weak var webView: WKWebView?
+    fileprivate weak var webView: SSHTerminalWebView?
+    /// What the selection menu on screen was offered for.
+    private var selectedText = ""
     private weak var registry: SSHSessionRegistry?
     private var sessionID: String?
     private var handle: SSHSessionHandle? {
@@ -259,16 +269,18 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
 
     func copySelection() {
         webView?.evaluateJavaScript("window.getTerminalSelection ? window.getTerminalSelection() : ''") { [weak self] value, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                guard let text = value as? String, !text.isEmpty else {
-                    self.show(toast: "Select text in the terminal first")
-                    return
-                }
-                UIPasteboard.general.string = text
-                self.show(toast: "Copied to clipboard")
-            }
+            Task { @MainActor in self?.copyText(value as? String ?? "") }
         }
+    }
+
+    /// Puts text on the clipboard, or says why there is nothing to put there.
+    private func copyText(_ text: String) {
+        guard !text.isEmpty else {
+            show(toast: "Select text in the terminal first")
+            return
+        }
+        UIPasteboard.general.string = text
+        show(toast: "Copied to clipboard")
     }
 
     /// Sends the clipboard text through xterm's paste path so bracketed paste
@@ -281,6 +293,97 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
         guard let encoded = try? JSONEncoder().encode(text),
               let literal = String(data: encoded, encoding: .utf8) else { return }
         evaluate("window.pasteText(\(literal));")
+    }
+
+    // MARK: Selection
+
+    /// A long press took hold of a word or link. The tick says so before the
+    /// finger moves on to stretch the selection.
+    func terminalDidStartSelection() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// Offers what can be done with a finished selection, next to it. The text
+    /// is empty for a long press on blank space, which still takes a paste.
+    func terminalDidSelect(_ text: String, rect: CGRect) {
+        selectedText = text
+        var items: [SSHTerminalWebView.MenuItem] = []
+        if !text.isEmpty {
+            items.append(.copy)
+        }
+        if Self.link(from: text) != nil {
+            items.append(.openLink)
+        }
+        if UIPasteboard.general.hasStrings {
+            items.append(.paste)
+        }
+        guard !items.isEmpty else {
+            webView?.hideMenu()
+            return
+        }
+        webView?.showMenu(items, at: rect)
+    }
+
+    /// The page dropped the selection, on a new touch or because it is gone.
+    func terminalDidClearSelection() {
+        webView?.hideMenu()
+    }
+
+    /// An OSC 8 hyperlink was tapped. Its label can say anything, so the real
+    /// target is shown and confirmed before it opens.
+    func terminalDidActivateLink(_ address: String) {
+        guard let url = Self.link(from: address) else { return }
+        confirmLink(url)
+    }
+
+    /// Carries out the item picked from the selection menu.
+    fileprivate func performMenuItem(_ item: SSHTerminalWebView.MenuItem) {
+        switch item {
+        case .copy:
+            copyText(selectedText)
+        case .openLink:
+            guard let url = Self.link(from: selectedText) else { return }
+            // An address pieced together from several rows is not what any one
+            // of them shows, so it is confirmed like a hidden target.
+            if selectedText.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n") {
+                confirmLink(url)
+            } else {
+                openLink(url)
+            }
+        case .paste:
+            pasteClipboard()
+        }
+    }
+
+    /// Drops the highlight once the user is done with the selection menu.
+    fileprivate func clearSelection() {
+        evaluate("window.clearTerminalSelection && window.clearTerminalSelection();")
+    }
+
+    /// Hands a link to the system, which picks the browser or the app for it.
+    func openLink(_ url: URL) {
+        UIApplication.shared.open(url)
+    }
+
+    /// Shows the full address and opens it only once the user agrees.
+    private func confirmLink(_ url: URL) {
+        linkToConfirm = url
+        showsLinkPrompt = true
+    }
+
+    /// The http(s) address a selection spells out, if it is one and nothing
+    /// else. A link the remote program broke over several rows is selected
+    /// with the line breaks in it, so the rows are joined; whitespace left
+    /// after that means text that merely contains a link.
+    private static func link(from text: String) -> URL? {
+        let joined = text.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .joined()
+        guard joined.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              let url = URL(string: joined),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
     }
 
     // MARK: Prompts
@@ -433,21 +536,28 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
 // MARK: - Web view
 
 /// Hosts xterm.js in a WKWebView and bridges it to the controller.
-/// JS -> Swift: WKScriptMessageHandler ("terminalReady", "terminalInput", "terminalResize").
+/// JS -> Swift: WKScriptMessageHandler, under the names in `messageNames`.
 /// Swift -> JS: evaluateJavaScript against the `window.*` functions terminal.html defines.
-private struct SSHTerminalWebView: UIViewRepresentable {
+private struct SSHTerminalWebViewHost: UIViewRepresentable {
     let controller: SSHTerminalController
 
-    func makeUIView(context: Context) -> WKWebView {
+    private static let messageNames = [
+        "terminalReady", "terminalInput", "terminalResize",
+        "terminalSelectionStarted", "terminalSelection", "terminalSelectionCleared",
+        "terminalOpenLink",
+    ]
+
+    func makeUIView(context: Context) -> SSHTerminalWebView {
         let contentController = WKUserContentController()
-        for name in ["terminalReady", "terminalInput", "terminalResize"] {
+        for name in Self.messageNames {
             contentController.add(context.coordinator, name: name)
         }
 
         let config = WKWebViewConfiguration()
         config.userContentController = contentController
 
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = SSHTerminalWebView(frame: .zero, configuration: config)
+        webView.controller = controller
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
@@ -465,12 +575,13 @@ private struct SSHTerminalWebView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: SSHTerminalWebView, context: Context) {}
 
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: SSHTerminalWebView, coordinator: Coordinator) {
+        uiView.hideMenu()
         // Script handlers retain the coordinator, which retains the controller;
         // without this the whole terminal leaks on every dismissal.
-        for name in ["terminalReady", "terminalInput", "terminalResize"] {
+        for name in messageNames {
             uiView.configuration.userContentController.removeScriptMessageHandler(forName: name)
         }
     }
@@ -502,10 +613,191 @@ private struct SSHTerminalWebView: UIViewRepresentable {
                 guard let cols = body["cols"] as? Int, let rows = body["rows"] as? Int else { return }
                 Task { @MainActor in controller.terminalDidResize(cols: cols, rows: rows) }
 
+            case "terminalSelectionStarted":
+                Task { @MainActor in controller.terminalDidStartSelection() }
+
+            case "terminalSelection":
+                guard let text = body["text"] as? String,
+                      let x = body["x"] as? Double, let y = body["y"] as? Double,
+                      let width = body["width"] as? Double, let height = body["height"] as? Double else { return }
+                let rect = CGRect(x: x, y: y, width: width, height: height)
+                Task { @MainActor in controller.terminalDidSelect(text, rect: rect) }
+
+            case "terminalSelectionCleared":
+                Task { @MainActor in controller.terminalDidClearSelection() }
+
+            case "terminalOpenLink":
+                guard let address = body["url"] as? String else { return }
+                Task { @MainActor in controller.terminalDidActivateLink(address) }
+
             default:
                 break
             }
         }
+    }
+}
+
+// MARK: - Selection menu
+
+/// The terminal's web view, with the menu for a touch selection. The page
+/// selects inside xterm, which the system knows nothing about, so the menu a
+/// web view shows for selected text never appears and this one stands in.
+private final class SSHTerminalWebView: WKWebView {
+    enum MenuItem: CaseIterable {
+        case copy, openLink, paste
+
+        var title: String {
+            switch self {
+            case .copy: return "Copy"
+            case .openLink: return "Open link"
+            case .paste: return "Paste"
+            }
+        }
+    }
+
+    weak var controller: SSHTerminalController?
+
+    private var menuItems: [MenuItem] = []
+    private var menuRect = CGRect.zero
+    private var menuVisible = false
+    /// The UIEditMenuInteraction, which a stored property cannot name while
+    /// the app still deploys to iOS 15.
+    private var editMenuStorage: Any?
+    private var observesLegacyMenu = false
+
+    /// Shows the menu next to a rect the page measured.
+    func showMenu(_ items: [MenuItem], at pageRect: CGRect) {
+        let wasVisible = menuVisible
+        menuItems = items
+        // The page is neither zoomed nor scrolled, so its coordinates are the
+        // scroll view's content coordinates. Going through the scroll view
+        // keeps the menu in place should WebKit shift the content for the
+        // keyboard.
+        menuRect = scrollView.convert(pageRect, to: self)
+        menuVisible = true
+        if #available(iOS 16.0, *) {
+            presentEditMenu(updating: wasVisible)
+        } else {
+            presentLegacyMenu()
+        }
+    }
+
+    /// Takes the menu down without reporting it as dismissed by the user.
+    func hideMenu() {
+        guard menuVisible else { return }
+        menuVisible = false
+        if #available(iOS 16.0, *) {
+            editMenu.dismissMenu()
+        } else {
+            UIMenuController.shared.hideMenu()
+        }
+    }
+
+    /// The user closed the menu, by picking an item or by tapping elsewhere.
+    @objc private func terminalMenuDidClose() {
+        guard menuVisible else { return }
+        menuVisible = false
+        controller?.clearSelection()
+    }
+
+    // MARK: iOS 16 and later
+
+    @available(iOS 16.0, *)
+    private var editMenu: UIEditMenuInteraction {
+        if let interaction = editMenuStorage as? UIEditMenuInteraction {
+            return interaction
+        }
+        let interaction = UIEditMenuInteraction(delegate: self)
+        addInteraction(interaction)
+        editMenuStorage = interaction
+        return interaction
+    }
+
+    @available(iOS 16.0, *)
+    private func presentEditMenu(updating: Bool) {
+        if updating {
+            editMenu.reloadVisibleMenu()
+            editMenu.updateVisibleMenuPosition(animated: false)
+            return
+        }
+        let anchor = CGPoint(x: menuRect.midX, y: menuRect.midY)
+        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: anchor))
+    }
+
+    // MARK: iOS 15
+
+    /// UIMenuController builds its menu by asking the responder chain, which
+    /// starts at the first responder. That is WebKit's content view while the
+    /// keyboard is up, and nothing before it first came up.
+    private func presentLegacyMenu() {
+        if !observesLegacyMenu {
+            observesLegacyMenu = true
+            NotificationCenter.default.addObserver(self, selector: #selector(terminalMenuDidClose),
+                                                   name: UIMenuController.didHideMenuNotification, object: nil)
+        }
+        if !scrollView.subviews.contains(where: { $0.isFirstResponder }) {
+            becomeFirstResponder()
+        }
+        let menu = UIMenuController.shared
+        menu.menuItems = menuItems.map { UIMenuItem(title: $0.title, action: legacyAction(for: $0)) }
+        menu.showMenu(from: self, rect: menuRect)
+    }
+
+    /// UIMenuController names its items by selector, one per item here.
+    private func legacyAction(for item: MenuItem) -> Selector {
+        switch item {
+        case .copy: return #selector(terminalMenuCopy(_:))
+        case .openLink: return #selector(terminalMenuOpenLink(_:))
+        case .paste: return #selector(terminalMenuPaste(_:))
+        }
+    }
+
+    @objc private func terminalMenuCopy(_ sender: Any?) {
+        controller?.performMenuItem(.copy)
+    }
+
+    @objc private func terminalMenuOpenLink(_ sender: Any?) {
+        controller?.performMenuItem(.openLink)
+    }
+
+    @objc private func terminalMenuPaste(_ sender: Any?) {
+        controller?.performMenuItem(.paste)
+    }
+
+    /// Answers UIMenuController on iOS 15: the terminal's items while its menu
+    /// is up, and none of the web view's own next to them.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if #available(iOS 16.0, *) {
+            return super.canPerformAction(action, withSender: sender)
+        }
+        if let item = MenuItem.allCases.first(where: { legacyAction(for: $0) == action }) {
+            return menuVisible && menuItems.contains(item)
+        }
+        return !menuVisible && super.canPerformAction(action, withSender: sender)
+    }
+}
+
+@available(iOS 16.0, *)
+extension SSHTerminalWebView: UIEditMenuInteractionDelegate {
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                             menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        UIMenu(children: menuItems.map { item in
+            UIAction(title: item.title) { [weak self] _ in
+                self?.controller?.performMenuItem(item)
+            }
+        })
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                             targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        menuRect
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                             willDismissMenuFor configuration: UIEditMenuConfiguration,
+                             animator: UIEditMenuInteractionAnimating) {
+        terminalMenuDidClose()
     }
 }
 
