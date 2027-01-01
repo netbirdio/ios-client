@@ -14,6 +14,7 @@
 
 import Foundation
 import Combine
+import NetworkExtension
 
 /// Snapshot of one session for the list, stable enough for SwiftUI diffing.
 struct SSHSessionInfo: Identifiable, Equatable {
@@ -90,6 +91,10 @@ final class SSHSessionHandle {
     /// survives a detach on both platforms.
     private static let maxScrollback = 256 * 1024
     private static let pollTimeoutMs = 25_000
+    /// Failed polls in a row after which a tunnel that is not up is taken to be
+    /// the reason. One or two can fail right after the app returns to the
+    /// foreground, while the tunnel session object is still settling.
+    private static let pollFailuresBeforeGivingUp = 4
 
     let id: String
     private(set) var host: String
@@ -107,6 +112,7 @@ final class SSHSessionHandle {
 
     private var listeners: [ObjectIdentifier: WeakListener] = [:]
     private var isPolling = false
+    private var pollFailures = 0
     /// Bumped whenever the session is retargeted or redialled, so a poll reply
     /// belonging to the previous attempt is discarded.
     private var generation: UInt64 = 0
@@ -173,6 +179,7 @@ final class SSHSessionHandle {
     @discardableResult
     private func beginAttempt() -> UInt64 {
         isPolling = false
+        pollFailures = 0
         generation &+= 1
         return generation
     }
@@ -273,6 +280,16 @@ final class SSHSessionHandle {
         setState(.closed, "cancelled")
     }
 
+    /// The tunnel went down under this session. The extension closed its end
+    /// on the way out, but that may never be heard of here — the process can be
+    /// gone before its last reply crosses — so the session is closed on this
+    /// side too rather than left reading "connected" with nothing behind it.
+    func tunnelDidStop() {
+        guard !isReconnectable else { return }
+        beginAttempt()
+        setState(.closed, SSHCloseReason.tunnelStopped)
+    }
+
     // MARK: - Terminal I/O
 
     func write(_ data: Data) {
@@ -322,14 +339,24 @@ final class SSHSessionHandle {
                     // after the app returns to the foreground. Back off and
                     // let the next attempt settle it.
                     self.isPolling = false
-                    if !self.state.isReconnectable {
-                        try? await Task.sleep(nanoseconds: 500_000_000)
-                        if gen == self.generation, !self.state.isReconnectable {
-                            self.beginPolling()
-                        }
+                    guard !self.state.isReconnectable else { return }
+
+                    // Unless the tunnel is gone, that is: then no attempt can
+                    // settle anything, and retrying would go on forever with
+                    // the session still reading as live.
+                    self.pollFailures += 1
+                    if self.pollFailures >= Self.pollFailuresBeforeGivingUp, !self.registry.canConnect {
+                        self.tunnelDidStop()
+                        return
+                    }
+
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    if gen == self.generation, !self.state.isReconnectable {
+                        self.beginPolling()
                     }
                     return
                 }
+                self.pollFailures = 0
 
                 if let base64 = reply.dataBase64,
                    let data = Data(base64Encoded: base64), !data.isEmpty {
@@ -387,6 +414,11 @@ final class SSHSessionRegistry: ObservableObject {
     /// Session snapshots for the UI, in creation order.
     @Published private(set) var sessions: [SSHSessionInfo] = []
 
+    /// A session some other screen asked to have shown in its terminal. The
+    /// SSH tab owns the terminal, so a request made elsewhere — from a peer's
+    /// details — is left here for the tab to pick up.
+    @Published private(set) var pendingOpenSessionID: String?
+
     private(set) var handles: [SSHSessionHandle] = []
     private(set) var activeProfileID: String?
 
@@ -413,6 +445,31 @@ final class SSHSessionRegistry: ObservableObject {
     /// can say so before opening a terminal that cannot work.
     var canConnect: Bool {
         adapter?.session?.status == .connected
+    }
+
+    /// Called when the tunnel's status moves. A session dials through the
+    /// tunnel, so once that is down every live one is over. A status that is
+    /// merely in transition, or a session object that is not there yet, says
+    /// nothing either way and is left alone.
+    func tunnelStatusDidChange() {
+        guard let status = adapter?.session?.status,
+              status == .disconnected || status == .invalid else { return }
+        handles.forEach { $0.tunnelDidStop() }
+    }
+
+    // MARK: - Terminal requests
+
+    /// Asks the SSH tab to show this session's terminal.
+    func requestOpen(id: String) {
+        pendingOpenSessionID = id
+    }
+
+    /// Marks the request as served.
+    /// - Returns: false when it was served already, or replaced by another.
+    func finishOpenRequest(id: String) -> Bool {
+        guard pendingOpenSessionID == id else { return false }
+        pendingOpenSessionID = nil
+        return true
     }
 
     // MARK: - Profile

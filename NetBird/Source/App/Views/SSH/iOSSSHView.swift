@@ -27,7 +27,7 @@ struct iOSSSHView: View {
 
             if registry.sessions.isEmpty {
                 EmptyTabPlaceholder(
-                    message: "No SSH sessions yet.\nTap + to start one.",
+                    message: "No active SSH sessions.\nTap + to start one.",
                     learnMoreURL: nil
                 )
             } else {
@@ -50,6 +50,8 @@ struct iOSSSHView: View {
         )) { route in
             SSHTerminalView(sessionID: route.sessionID)
         }
+        .onAppear(perform: openRequestedSession)
+        .onChange(of: registry.pendingOpenSessionID) { _ in openRequestedSession() }
         .alert(item: $pendingDelete) { info in
             Alert(
                 title: Text("Delete session"),
@@ -133,16 +135,31 @@ struct iOSSSHView: View {
     private func open(_ info: SSHSessionInfo) {
         if info.state.isReconnectable && !info.hasScrollback {
             guard registry.reconnect(id: info.id) else {
-                show(toast: "NetBird is not running")
+                show(toast: String(localized: "NetBird is not running"))
                 return
             }
         }
         openSessionID = info.id
     }
 
+    /// Shows the terminal of a session another screen asked for, which is how
+    /// one started from a peer's details gets its terminal. That screen is a
+    /// sheet on its way out at this point, and a cover raised while it is
+    /// still leaving would be dropped, hence the pause.
+    private func openRequestedSession() {
+        guard let id = registry.pendingOpenSessionID else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            // Served once: both this tab appearing and the request changing
+            // lead here, and often together.
+            guard registry.finishOpenRequest(id: id), registry.handle(id: id) != nil else { return }
+            openSessionID = id
+        }
+    }
+
     private func duplicate(_ info: SSHSessionInfo) {
         guard let copy = registry.duplicate(id: info.id) else {
-            show(toast: "NetBird is not running")
+            show(toast: String(localized: "NetBird is not running"))
             return
         }
         openSessionID = copy.id
@@ -154,13 +171,13 @@ struct iOSSSHView: View {
         switch request.mode {
         case .edit(let id):
             guard registry.edit(id: id, host: host, port: port, user: user) else {
-                show(toast: "That session is no longer open")
+                show(toast: String(localized: "That session is no longer open"))
                 return false
             }
             return true
         case .connect:
             guard registry.canConnect else {
-                show(toast: "NetBird is not running")
+                show(toast: String(localized: "NetBird is not running"))
                 return false
             }
             let handle = registry.create(host: host, port: port, user: user)
@@ -258,12 +275,12 @@ private struct SSHSessionRow: View {
     private var stateLine: String {
         let name: String
         switch info.state {
-        case .connecting: name = "connecting"
-        case .connected: name = "connected"
-        case .needsPassword: name = "password required"
-        case .needsHostKeyConfirm: name = "host key confirmation required"
-        case .closed: name = "closed"
-        case .error: name = "error"
+        case .connecting: name = String(localized: "ssh.state.connecting", defaultValue: "connecting")
+        case .connected: name = String(localized: "ssh.state.connected", defaultValue: "connected")
+        case .needsPassword: name = String(localized: "ssh.state.password_required", defaultValue: "password required")
+        case .needsHostKeyConfirm: name = String(localized: "ssh.state.hostkey_required", defaultValue: "host key confirmation required")
+        case .closed: name = String(localized: "ssh.state.closed", defaultValue: "closed")
+        case .error: name = String(localized: "ssh.state.error", defaultValue: "error")
         }
         // A prompt carries an internal marker rather than a message meant for
         // reading, and the label already says what is needed.

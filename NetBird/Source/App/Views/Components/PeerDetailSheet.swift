@@ -7,7 +7,6 @@ import SwiftUI
 
 struct PeerDetailSheet: View {
     @ObservedObject var peer: PeerInfo
-    let networkExtensionAdapter: NetworkExtensionAdapter
     @Environment(\.presentationMode) var presentationMode
 
     @State private var relativeDateText: String = ""
@@ -68,7 +67,11 @@ struct PeerDetailSheet: View {
                     Button {
                         showSSHConnect = true
                     } label: {
-                        Label("SSH", systemImage: "terminal")
+                        Label {
+                            Text(verbatim: "SSH")
+                        } icon: {
+                            Image(systemName: "terminal")
+                        }
                     }
                     .disabled(peer.ip.isEmpty || peer.connStatus != "Connected")
                 }
@@ -86,8 +89,10 @@ struct PeerDetailSheet: View {
         .onAppear { updateRelativeDate() }
         #if os(iOS)
         .sheet(isPresented: $showSSHConnect) {
-            // The session lands in the SSH tab like any other; opening the
-            // terminal from here would bury it under this sheet.
+            // The terminal belongs to the SSH tab, and opening it from here
+            // would bury it under this sheet. So the session is handed to the
+            // tab, which comes forward and shows it once this sheet is gone —
+            // the user ends up in the terminal, as on Android.
             SSHConnectSheet(request: .peer(name: peer.fqdn, ip: peer.ip)) { host, port, user in
                 // The peer's status said it was reachable when this sheet
                 // opened; the tunnel can still be gone by the time the form is
@@ -97,7 +102,8 @@ struct PeerDetailSheet: View {
                     showSSHUnavailable = true
                     return false
                 }
-                SSHSessionRegistry.shared.create(host: host, port: port, user: user)
+                let session = SSHSessionRegistry.shared.create(host: host, port: port, user: user)
+                SSHSessionRegistry.shared.requestOpen(id: session.id)
                 presentationMode.wrappedValue.dismiss()
                 return true
             }

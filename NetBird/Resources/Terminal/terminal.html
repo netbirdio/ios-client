@@ -226,10 +226,6 @@ var TERMINAL_THEME = {
     term.paste(text);
   };
 
-  window.focusTerminal = function () {
-    term.focus();
-  };
-
   // Called from Swift for the arrow keys. Full-screen programs switch the
   // terminal to application cursor keys mode (DECCKM) and then expect SS3
   // sequences instead of CSI ones, so the sequence has to be picked from the

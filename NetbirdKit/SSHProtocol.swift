@@ -32,6 +32,23 @@ public enum SSHSessionState: String, Codable {
     }
 }
 
+/// Names the extension and the app share for the browser sign-in a NetBird SSH
+/// server can ask for. The extension has no UI of its own, so it leaves the
+/// address in the App Group defaults and signals the app; a second signal says
+/// the sign-in is over, so the app can take the browser down again.
+public enum SSHBrowserAuth {
+    public static let requiredNotification = "io.netbird.app.ssh.jwtRequired"
+    public static let finishedNotification = "io.netbird.app.ssh.jwtFinished"
+    public static let urlDefaultsKey = "io.netbird.ssh.jwtURL"
+}
+
+/// Close reasons both processes can set, so the same event reads the same
+/// whichever of them notices it first.
+public enum SSHCloseReason {
+    /// The tunnel went down under a live session, which dials through it.
+    public static let tunnelStopped = "NetBird disconnected"
+}
+
 /// How a failed dial is reported back. The Go binding flattens errors to their
 /// message, so a sentinel value would not survive the gomobile boundary; these
 /// markers are the protocol instead. Two of the three outcomes are not failures

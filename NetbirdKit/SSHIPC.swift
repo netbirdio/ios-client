@@ -53,7 +53,10 @@ extension NetworkExtensionAdapter {
     /// the last poll together with the session's state. Callers loop on this to
     /// drive the terminal.
     func sshPoll(sessionID: String, timeoutMs: Int, completion: @escaping (SSHReply) -> Void) {
+        // The extension answers a poll by its own timeout at the latest, so the
+        // wait here only has to outlast that by the time a reply takes to cross.
         send(SSHCommand(kind: .poll, sessionID: sessionID, timeoutMs: timeoutMs),
+             replyTimeout: TimeInterval(timeoutMs) / 1000 + sshReplyTimeout,
              completion: completion)
     }
 
@@ -120,7 +123,17 @@ extension NetworkExtensionAdapter {
 
     // MARK: - Transport
 
-    private func send(_ command: SSHCommand, completion: @escaping (SSHReply) -> Void) {
+    /// Sends one command and hands back exactly one reply.
+    ///
+    /// `sendProviderMessage` only calls its handler if the extension answers.
+    /// One that never does — suspended with the app in the background, wedged
+    /// in a Go call, or gone — would strand the completion, and for a poll
+    /// that means a loop that never runs again and a terminal that stays
+    /// silent. The wait is bounded instead, as it is for the route requests,
+    /// and a reply that arrives after the bound is dropped.
+    private func send(_ command: SSHCommand,
+                      replyTimeout: TimeInterval = sshReplyTimeout,
+                      completion: @escaping (SSHReply) -> Void) {
         guard let session = self.session else {
             completion(.failure("VPN session not available"))
             return
@@ -129,16 +142,58 @@ extension NetworkExtensionAdapter {
             completion(.failure("failed to encode SSH command"))
             return
         }
+
+        let gate = SSHReplyGate(completion)
+        // Timers do not run while the app is suspended, so one that comes due
+        // in the background fires the moment the app is back — together with
+        // the reply the extension sent meanwhile. Giving up right then could
+        // beat that reply and throw away the output it carries, so the verdict
+        // is held back for a moment of running time first.
+        let timeoutWorkItem = DispatchWorkItem {
+            DispatchQueue.main.asyncAfter(deadline: .now() + sshLateReplyGrace) {
+                gate.deliver(.failure("no reply from the extension"))
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + replyTimeout, execute: timeoutWorkItem)
+
         do {
             try session.sendProviderMessage(messageData) { response in
+                timeoutWorkItem.cancel()
                 guard let reply = SSHMessageCoder.decodeReply(response) else {
-                    completion(.failure("no response from extension"))
+                    gate.deliver(.failure("no response from extension"))
                     return
                 }
-                completion(reply)
+                gate.deliver(reply)
             }
         } catch {
-            completion(.failure(error.localizedDescription))
+            timeoutWorkItem.cancel()
+            gate.deliver(.failure(error.localizedDescription))
         }
+    }
+}
+
+/// How long a command may wait for its reply. Every command but a poll is
+/// answered at once: the dial itself runs in the background of the extension.
+private let sshReplyTimeout: TimeInterval = 10
+
+/// How long a reply that was already on its way still gets after the timeout.
+private let sshLateReplyGrace: TimeInterval = 2
+
+/// Lets the first of a reply and its timeout through and drops the other. The
+/// two arrive on different queues, hence the lock.
+private final class SSHReplyGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var completion: ((SSHReply) -> Void)?
+
+    init(_ completion: @escaping (SSHReply) -> Void) {
+        self.completion = completion
+    }
+
+    func deliver(_ reply: SSHReply) {
+        lock.lock()
+        let pending = completion
+        completion = nil
+        lock.unlock()
+        pending?(reply)
     }
 }

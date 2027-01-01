@@ -258,6 +258,10 @@ class ViewModel: ObservableObject {
             // transitions such as .disconnecting -> .disconnected do not wait
             // for the next polling tick before updating the UI.
             self.checkExtensionState()
+            // An SSH session dials through the tunnel, so one that was live
+            // when the tunnel went down is over, whether or not the extension
+            // got to say so before it went.
+            SSHSessionRegistry.shared.tunnelStatusDidChange()
         }
 
         // Catches policy writes this process makes itself. It will NOT fire

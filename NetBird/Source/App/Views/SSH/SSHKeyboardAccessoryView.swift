@@ -35,30 +35,30 @@ struct SSHKeyboardAccessoryView: View {
                 // The three most common control codes get their own key:
                 // arming Ctrl and then hitting a letter needs the soft keyboard
                 // to deliver that letter, which it does not always do.
-                key("^C", label: "Control C") { onKey(Data([0x03])) }
-                key("^D", label: "Control D") { onKey(Data([0x04])) }
-                key("^Z", label: "Control Z") { onKey(Data([0x1a])) }
+                key("^C", label: String(localized: "Control C")) { onKey(Data([0x03])) }
+                key("^D", label: String(localized: "Control D")) { onKey(Data([0x04])) }
+                key("^Z", label: String(localized: "Control Z")) { onKey(Data([0x1a])) }
 
                 Spacer().frame(width: 8)
 
-                key("↑", label: "Arrow up") { onCursor("A") }
-                key("↓", label: "Arrow down") { onCursor("B") }
-                key("←", label: "Arrow left") { onCursor("D") }
-                key("→", label: "Arrow right") { onCursor("C") }
+                key("↑", label: String(localized: "Arrow up")) { onCursor("A") }
+                key("↓", label: String(localized: "Arrow down")) { onCursor("B") }
+                key("←", label: String(localized: "Arrow left")) { onCursor("D") }
+                key("→", label: String(localized: "Arrow right")) { onCursor("C") }
 
                 Spacer().frame(width: 8)
 
                 // Characters a phone keyboard buries behind a symbol page.
-                key("|", label: "Pipe") { onKey(Data([UInt8(ascii: "|")])) }
-                key("~", label: "Tilde") { onKey(Data([UInt8(ascii: "~")])) }
-                key("/", label: "Slash") { onKey(Data([UInt8(ascii: "/")])) }
-                key("-", label: "Dash") { onKey(Data([UInt8(ascii: "-")])) }
-                key("_", label: "Underscore") { onKey(Data([UInt8(ascii: "_")])) }
+                key("|", label: String(localized: "Pipe")) { onKey(Data([UInt8(ascii: "|")])) }
+                key("~", label: String(localized: "Tilde")) { onKey(Data([UInt8(ascii: "~")])) }
+                key("/", label: String(localized: "Slash")) { onKey(Data([UInt8(ascii: "/")])) }
+                key("-", label: String(localized: "Dash")) { onKey(Data([UInt8(ascii: "-")])) }
+                key("_", label: String(localized: "Underscore")) { onKey(Data([UInt8(ascii: "_")])) }
 
                 Spacer().frame(width: 8)
 
-                key("Copy", action: onCopy)
-                key("Paste", action: onPaste)
+                key(String(localized: "Copy"), action: onCopy)
+                key(String(localized: "Paste"), action: onPaste)
             }
             .padding(4)
         }

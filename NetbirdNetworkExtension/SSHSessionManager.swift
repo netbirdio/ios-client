@@ -16,11 +16,7 @@
 import Foundation
 import NetBirdSDK
 
-/// Posted via Darwin notification center when JWT browser auth is needed.
-private let sshJWTNotificationName = "io.netbird.app.ssh.jwtRequired"
-private let sshJWTURLDefaultsKey   = "io.netbird.ssh.jwtURL"
-private let sshJWTCodeDefaultsKey  = "io.netbird.ssh.jwtUserCode"
-private let sshAppGroupID          = "group.io.netbird.app"
+private let sshAppGroupID = "group.io.netbird.app"
 
 /// Handles the Go URLOpener callback for NetBird SSH servers that require JWT.
 /// Writes the auth URL to the terminal stream and notifies the main app to open
@@ -36,28 +32,37 @@ private final class SSHJWTURLOpener: NSObject, NetBirdSDKURLOpenerProtocol {
         guard let url, !url.isEmpty else { return }
         let code = userCode ?? ""
 
-        let msg =
-            "\r\n\u{1b}[33m" +
-            "NetBird SSH requires browser authentication.\r\n" +
-            "User code:  \u{1b}[1m\(code)\u{1b}[0m\u{1b}[33m\r\n" +
-            "URL: \(url)\r\n" +
-            "Opening browser — complete auth to continue…\r\n" +
-            "\u{1b}[0m"
+        // The address stays readable in the terminal on purpose: should the
+        // browser not come up, it can be selected and opened from there.
+        let lines = [
+            String(localized: "NetBird SSH requires browser authentication."),
+            String(localized: "User code: \(code)"),
+            "URL: \(url)",
+            String(localized: "Opening browser — complete auth to continue…"),
+        ]
+        let msg = "\r\n\u{1b}[33m" + lines.joined(separator: "\r\n") + "\r\n\u{1b}[0m"
         onTerminalOutput(Data(msg.utf8))
 
         let defaults = UserDefaults(suiteName: sshAppGroupID)
-        defaults?.set(url,  forKey: sshJWTURLDefaultsKey)
-        defaults?.set(code, forKey: sshJWTCodeDefaultsKey)
+        defaults?.set(url, forKey: SSHBrowserAuth.urlDefaultsKey)
         defaults?.synchronize()
 
+        post(SSHBrowserAuth.requiredNotification)
+    }
+
+    /// The token is in, so the page has served its purpose. The app takes the
+    /// browser down on this, as the Android client dismisses its Custom Tab.
+    func onLoginSuccess() {
+        post(SSHBrowserAuth.finishedNotification)
+    }
+
+    private func post(_ name: String) {
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName(sshJWTNotificationName as CFString),
+            CFNotificationName(name as CFString),
             nil, nil, true
         )
     }
-
-    func onLoginSuccess() {}
 }
 
 /// One SSH session wired to a gomobile `SSHClient`. Outlives any terminal view
@@ -240,13 +245,14 @@ final class SSHSession: NSObject, NetBirdSDKSSHTerminalListenerProtocol {
     }
 
     /// Ends the connection for good; the manager drops the session afterwards.
-    func close() {
+    /// The reason is what a poll still waiting on this session reports.
+    func close(reason: String = "closed by user") {
         try? sshClient.close()
         lock.lock()
         let wasLive = !state.isReconnectable
         lock.unlock()
         if wasLive {
-            setState(.closed, "closed by user")
+            setState(.closed, reason)
         }
     }
 
@@ -458,13 +464,14 @@ final class SSHSessionManager {
     }
 
     /// Tears every session down. Called when the tunnel stops: an SSH session
-    /// dials through it, so nothing here can survive its loss.
+    /// dials through it, so nothing here can survive its loss. The sessions say
+    /// so, rather than claiming the user closed them.
     func closeAll() {
         lock.lock()
         let all = Array(sessions.values)
         sessions.removeAll()
         lock.unlock()
-        all.forEach { $0.close() }
+        all.forEach { $0.close(reason: SSHCloseReason.tunnelStopped) }
     }
 
     private func session(for sessionID: String) -> SSHSession? {

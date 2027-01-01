@@ -201,7 +201,11 @@ struct iOSMainView: View {
                 }
                 .navigationViewStyle(StackNavigationViewStyle())
                 .tabItem {
-                    Label("SSH", systemImage: "terminal")
+                    Label {
+                        Text(verbatim: "SSH")
+                    } icon: {
+                        Image(systemName: "terminal")
+                    }
                 }
                 .tag(3)
                 // Counts only what is dialled or dialling: a stored entry
@@ -220,6 +224,13 @@ struct iOSMainView: View {
             .onChange(of: viewModel.navigateToServerView) { newValue in
                 if newValue {
                     selectedTab = 0
+                }
+            }
+            .onChange(of: sshRegistry.pendingOpenSessionID) { id in
+                // A session started elsewhere wants its terminal, which the
+                // SSH tab owns.
+                if id != nil {
+                    selectedTab = 3
                 }
             }
             .onChange(of: viewModel.showChangeServerAlert) { show in

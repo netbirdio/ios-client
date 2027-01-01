@@ -15,6 +15,7 @@ import SwiftUI
 import WebKit
 
 #if os(iOS)
+import SafariServices
 
 struct SSHTerminalView: View {
     let sessionID: String
@@ -160,7 +161,7 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
         self.sessionID = sessionID
         self.registry = registry
         guard let handle = registry.handle(id: sessionID) else {
-            printStatus("Session not found (it may have been closed).")
+            printStatus(String(localized: "Session not found (it may have been closed)."))
             return
         }
         title = handle.target
@@ -185,7 +186,7 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
         pendingSize = (cols, rows)
         flushPendingScripts()
         guard let handle else {
-            printStatus("Session not found (it may have been closed).")
+            printStatus(String(localized: "Session not found (it may have been closed)."))
             return
         }
         startIfIdle(handle: handle, cols: cols, rows: rows)
@@ -276,18 +277,18 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
     /// Puts text on the clipboard, or says why there is nothing to put there.
     private func copyText(_ text: String) {
         guard !text.isEmpty else {
-            show(toast: "Select text in the terminal first")
+            show(toast: String(localized: "Select text in the terminal first"))
             return
         }
         UIPasteboard.general.string = text
-        show(toast: "Copied to clipboard")
+        show(toast: String(localized: "Copied to clipboard"))
     }
 
     /// Sends the clipboard text through xterm's paste path so bracketed paste
     /// is honoured when the remote program asked for it.
     func pasteClipboard() {
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
-            show(toast: "Clipboard is empty")
+            show(toast: String(localized: "Clipboard is empty"))
             return
         }
         guard let encoded = try? JSONEncoder().encode(text),
@@ -410,7 +411,7 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
         guard let sessionID, let registry else { return }
         let size = pendingSize
         if !registry.reconnect(id: sessionID, cols: size?.cols, rows: size?.rows) {
-            printStatus("NetBird is not running")
+            printStatus(String(localized: "NetBird is not running"))
         }
     }
 
@@ -436,7 +437,7 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
         case .connecting:
             // A reconnect starts here rather than in the create path, so this
             // is the only notice the user gets for it.
-            if let handle { printStatus("Connecting to \(handle.target) …") }
+            if let handle { printStatus(String(localized: "Connecting to \(handle.target) …")) }
             showsReconnectBar = false
 
         case .connected:
@@ -448,6 +449,10 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
                 clearTerminal()
             }
             showsReconnectBar = false
+            // A sign-in page still up has nothing left to do. The extension
+            // says so itself once the token is in; this covers a signal that
+            // did not make it across.
+            SSHAuthBrowser.dismiss()
 
         case .needsPassword:
             guard !showsPasswordPrompt else { return }
@@ -455,7 +460,7 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
             // Only a rejection is worth a terminal line, since it stays
             // readable in the scrollback afterwards. The plain request needs
             // none: the prompt on screen already says it.
-            if passwordRejected { printStatus("Wrong password") }
+            if passwordRejected { printStatus(String(localized: "Wrong password")) }
             showsHostKeyPrompt = false
             showsPasswordPrompt = true
 
@@ -466,16 +471,20 @@ final class SSHTerminalController: ObservableObject, SSHSessionListener {
             showsHostKeyPrompt = true
 
         case .closed:
-            let text = message.isEmpty ? "Session closed" : "Session closed: \(message)"
+            let text = message.isEmpty
+                ? String(localized: "Session closed")
+                : String(localized: "Session closed: \(message)")
             printStatus(text)
             reconnectMessage = text
             showsReconnectBar = true
+            SSHAuthBrowser.dismiss()
 
         case .error:
-            let text = "Error: \(message)"
+            let text = String(localized: "Error: \(message)")
             printStatus(text)
             reconnectMessage = text
             showsReconnectBar = true
+            SSHAuthBrowser.dismiss()
         }
     }
 
@@ -648,9 +657,9 @@ private final class SSHTerminalWebView: WKWebView {
 
         var title: String {
             switch self {
-            case .copy: return "Copy"
-            case .openLink: return "Open link"
-            case .paste: return "Paste"
+            case .copy: return String(localized: "Copy")
+            case .openLink: return String(localized: "Open link")
+            case .paste: return String(localized: "Paste")
             }
         }
     }
@@ -828,7 +837,11 @@ private struct SSHPasswordPrompt: View {
                     // The title says what is being asked, so this line only has
                     // to name the target. A rejection replaces it, because the
                     // reason matters more than repeating the target.
-                    Text(rejected ? "The password was rejected. Try again." : target)
+                    if rejected {
+                        Text("The password was rejected. Try again.")
+                    } else {
+                        Text(verbatim: target)
+                    }
                 }
             }
             .navigationTitle("Password required")
@@ -882,6 +895,81 @@ private struct SSHHostKeyPrompt: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Browser sign-in
+
+/// Shows the sign-in page a NetBird SSH server asks for, inside the app, and
+/// takes it down again once the sign-in is over — what the Custom Tab does on
+/// Android. Handing the address to Safari instead left the user in another app
+/// with nothing to bring them back.
+///
+/// Presented from whatever is on top rather than from a view: the request
+/// comes from the extension and can arrive with the terminal, a prompt, or
+/// only the session list on screen.
+@MainActor
+enum SSHAuthBrowser {
+    private static weak var browser: SFSafariViewController?
+
+    private static let presentAttempts = 8
+    private static let retryDelay: UInt64 = 400_000_000
+
+    static func present(_ url: URL) {
+        // SFSafariViewController raises an exception for anything else.
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            AppLogger.shared.log("SSHAuthBrowser: not a web address, ignoring it")
+            return
+        }
+        if let current = browser, current.presentingViewController != nil {
+            browser = nil
+            current.dismiss(animated: false) {
+                Task { @MainActor in show(url, attemptsLeft: presentAttempts) }
+            }
+            return
+        }
+        show(url, attemptsLeft: presentAttempts)
+    }
+
+    static func dismiss() {
+        guard let current = browser else { return }
+        browser = nil
+        current.dismiss(animated: true)
+    }
+
+    /// The request often lands while the terminal is still sliding in, and a
+    /// presentation started during another one is dropped without a word, so
+    /// this waits the transition out.
+    private static func show(_ url: URL, attemptsLeft: Int) {
+        guard let top = topViewController() else {
+            UIApplication.shared.open(url)
+            return
+        }
+        if top.isBeingPresented || top.isBeingDismissed || top.transitionCoordinator != nil {
+            guard attemptsLeft > 0 else {
+                UIApplication.shared.open(url)
+                return
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: retryDelay)
+                show(url, attemptsLeft: attemptsLeft - 1)
+            }
+            return
+        }
+        let safari = SFSafariViewController(url: url)
+        safari.dismissButtonStyle = .cancel
+        browser = safari
+        top.present(safari, animated: true)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+            top = presented
+        }
+        return top
     }
 }
 
