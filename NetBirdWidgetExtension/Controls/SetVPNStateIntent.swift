@@ -12,7 +12,7 @@ struct SetVPNStateIntent: SetValueIntent {
 
     func perform() async throws -> some IntentResult {
         let defaults = VPNIntentHelpers.defaults
-        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyLoginRequired) ?? false
+        let loginRequired = defaults?.bool(forKey: WidgetConstants.keyWidgetLoginRequired) ?? false
 
         guard !loginRequired else {
             await reload()
@@ -25,11 +25,7 @@ struct SetVPNStateIntent: SetValueIntent {
         }
 
         if value {
-            guard let session = manager.connection as? NETunnelProviderSession else {
-                await reload()
-                return .result()
-            }
-            try VPNIntentHelpers.startTunnel(session: session)
+            try await VPNIntentHelpers.startTunnel(manager: manager)
         } else {
             manager.connection.stopVPNTunnel()
         }

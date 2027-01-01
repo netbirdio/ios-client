@@ -88,8 +88,8 @@ struct TVExitNodeSelector: View {
     }
 
     private var subtitle: String {
-        guard isAvailable else { return "No exit nodes available" }
-        return routeViewModel.selectedExitNode?.name ?? "None"
+        guard isAvailable else { return String(localized: "No exit nodes available") }
+        return routeViewModel.selectedExitNode?.name ?? String(localized: "None")
     }
 
     private var iconColor: Color {
@@ -123,7 +123,7 @@ struct TVExitNodeListSheet: View {
                 ScrollView {
                     LazyVStack(spacing: 4) {
                         TVExitNodeRow(
-                            title: "None",
+                            title: String(localized: "None"),
                             isSelected: routeViewModel.selectedExitNode == nil
                         ) {
                             select(nil)

@@ -18,6 +18,8 @@ import NetBirdSDK
 struct TVSettingsView: View {
     @EnvironmentObject var viewModel: ViewModel
     @State private var showPreSharedKeyAlert = false
+    @State private var showLanguagePicker = false
+    @ObservedObject private var languageStore = AppLanguageStore.shared
 
     // tvOS rows use their own `isDisabled` flag rather than SwiftUI's
     // .disabled(), which breaks focus navigation here (see TVSettingsToggleRow).
@@ -27,17 +29,48 @@ struct TVSettingsView: View {
     private var pskManaged: Bool {
         viewModel.mdmRestrictions.mdm.preSharedKey
     }
+    // ML-KEM and Rosenpass cannot run together: the one a policy turns on
+    // holds the other off, whatever this profile says. ML-KEM wins when both are.
+    private var mlkemExcluded: Bool {
+        viewModel.mdmRestrictions.mdm.rosenpassKeepsMLKEMOff
+    }
+    // The tvOS getters read the profile, not the policy, so a policy forcing
+    // ML-KEM on is shown here rather than through the stored value.
+    private var mlkemShownOn: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemForcedOn || (!mlkemExcluded && viewModel.mlkemEnabled)
+    }
+    private var rosenpassExcluded: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemForcedOn
+    }
+    private var mlkemLocked: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemEnabled || mlkemExcluded || editingDisabled
+    }
+    private var mlkemStrictLocked: Bool {
+        viewModel.mdmRestrictions.mdm.mlkemStrict || viewModel.mdmRestrictions.mdm.mlkemForcedOff
+            || mlkemExcluded || editingDisabled
+    }
     private var rosenpassLocked: Bool {
-        viewModel.mdmRestrictions.mdm.rosenpassEnabled || editingDisabled
+        viewModel.mdmRestrictions.mdm.rosenpassEnabled || rosenpassExcluded || editingDisabled
     }
     private var rosenpassPermissiveLocked: Bool {
-        viewModel.mdmRestrictions.mdm.rosenpassPermissive || editingDisabled
+        viewModel.mdmRestrictions.mdm.rosenpassPermissive || viewModel.mdmRestrictions.mdm.rosenpassForcedOff
+            || rosenpassExcluded || editingDisabled
+    }
+    private var forceRelayLocked: Bool {
+        viewModel.mdmRestrictions.mdm.forceRelay || editingDisabled
+    }
+    private var disableIPv6Locked: Bool {
+        viewModel.mdmRestrictions.mdm.disableIPv6 || editingDisabled
+    }
+
+    private var remoteJobsLocked: Bool {
+        viewModel.mdmRestrictions.mdm.remoteJobsAllowed || editingDisabled
     }
 
     /// tvOS rows carry their explanation in the subtitle - there is no footer
     /// to put it in, and a row that is merely dimmed gives the user no reason.
     private func subtitle(_ text: String, managed: Bool) -> String {
-        managed ? "Managed by your organization" : text
+        managed ? String(localized: "Managed by your organization") : text
     }
     @State private var showDocsQRCode = false
 
@@ -54,11 +87,20 @@ struct TVSettingsView: View {
                 // Settings options
                 ScrollView {
                     VStack(spacing: 20) {
-                        TVSettingsSection(title: "Connection") {
+                        TVSettingsSection(title: String(localized: "General")) {
+                            TVSettingsRow(
+                                icon: "globe",
+                                title: String(localized: "Display Language"),
+                                subtitle: languageStore.selectionName,
+                                action: { showLanguagePicker = true }
+                            )
+                        }
+
+                        TVSettingsSection(title: String(localized: "Connection")) {
                             TVSettingsToggleRow(
                                 icon: "bolt.horizontal.circle.fill",
-                                title: "Connect On Demand",
-                                subtitle: subtitle("Reconnect automatically after a reboot or network change",
+                                title: String(localized: "Connect On Demand"),
+                                subtitle: subtitle(String(localized: "Reconnect automatically after a reboot or network change"),
                                                    managed: viewModel.mdmRestrictions.mdm.disableAutoConnect || editingDisabled),
                                 isOn: Binding(
                                     get: { viewModel.connectOnDemand },
@@ -72,28 +114,56 @@ struct TVSettingsView: View {
                             if !viewModel.mdmRestrictions.mdm.managesManagementURL {
                                 TVSettingsRow(
                                     icon: "server.rack",
-                                    title: "Change Server",
-                                    subtitle: "Switch to a different NetBird server",
+                                    title: String(localized: "Change Server"),
+                                    subtitle: String(localized: "Switch to a different NetBird server"),
                                     action: { viewModel.showChangeServerAlert = true }
                                 )
                             }
                         }
 
                         if !viewModel.mdmRestrictions.mdm.hidesAdvancedView {
-                        TVSettingsSection(title: "Advanced") {
+                        TVSettingsSection(title: String(localized: "Advanced")) {
                             TVSettingsToggleRow(
                                 icon: "ant.fill",
-                                title: "Trace Logging",
-                                subtitle: "Enable detailed logs for troubleshooting",
+                                title: String(localized: "Trace Logging"),
+                                subtitle: String(localized: "Enable detailed logs for troubleshooting"),
                                 isOn: $viewModel.traceLogsEnabled
                             )
 
                             TVSettingsToggleRow(
-                                icon: "shield.lefthalf.filled",
-                                title: "Rosenpass",
-                                subtitle: subtitle("Post-quantum secure encryption", managed: rosenpassLocked),
+                                icon: "lock.shield.fill",
+                                title: String(localized: "ML-KEM"),
+                                subtitle: subtitle(String(localized: "Post-quantum key exchange; cannot run together with Rosenpass"),
+                                                   managed: mlkemLocked),
                                 isOn: Binding(
-                                    get: { viewModel.rosenpassEnabled },
+                                    get: { mlkemShownOn },
+                                    set: { newValue in
+                                        viewModel.setMLKEMEnabled(enabled: newValue)
+                                    }
+                                ),
+                                isDisabled: mlkemLocked
+                            )
+
+                            TVSettingsToggleRow(
+                                icon: "lock.shield",
+                                title: String(localized: "ML-KEM Strict"),
+                                subtitle: subtitle(String(localized: "Block peers without a post-quantum key"),
+                                                   managed: mlkemStrictLocked),
+                                isOn: Binding(
+                                    get: { !mlkemExcluded && viewModel.mlkemStrict },
+                                    set: { newValue in
+                                        viewModel.setMLKEMStrict(strict: newValue)
+                                    }
+                                ),
+                                isDisabled: !mlkemShownOn || mlkemStrictLocked
+                            )
+
+                            TVSettingsToggleRow(
+                                icon: "shield.lefthalf.filled",
+                                title: String(localized: "Rosenpass"),
+                                subtitle: subtitle(String(localized: "Deprecated: may be removed in a future release"), managed: rosenpassLocked),
+                                isOn: Binding(
+                                    get: { !rosenpassExcluded && viewModel.rosenpassEnabled },
                                     set: { newValue in
                                         // When disabling Rosenpass, also disable permissive mode
                                         if !newValue {
@@ -107,11 +177,11 @@ struct TVSettingsView: View {
 
                             TVSettingsToggleRow(
                                 icon: "shield.checkerboard",
-                                title: "Rosenpass Permissive",
-                                subtitle: subtitle("Allow connections with non-Rosenpass peers",
+                                title: String(localized: "Rosenpass Permissive"),
+                                subtitle: subtitle(String(localized: "Allow connections with non-Rosenpass peers"),
                                                    managed: rosenpassPermissiveLocked),
                                 isOn: Binding(
-                                    get: { viewModel.rosenpassPermissive },
+                                    get: { !rosenpassExcluded && viewModel.rosenpassPermissive },
                                     set: { newValue in
                                         viewModel.setRosenpassPermissive(permissive: newValue)
                                     }
@@ -121,40 +191,40 @@ struct TVSettingsView: View {
                         }
                         }
 
-                        TVSettingsSection(title: "Network") {
+                        TVSettingsSection(title: String(localized: "Network")) {
                             TVSettingsToggleRow(
                                 icon: "network",
-                                title: "Disable IPv6",
-                                subtitle: subtitle("Disable IPv6 overlay addressing on the tunnel", managed: editingDisabled),
+                                title: String(localized: "Disable IPv6"),
+                                subtitle: subtitle(String(localized: "Disable IPv6 overlay addressing on the tunnel"), managed: disableIPv6Locked),
                                 isOn: Binding(
                                     get: { viewModel.disableIPv6 },
                                     set: { newValue in
                                         viewModel.setDisableIPv6(disabled: newValue)
                                     }
                                 ),
-                                isDisabled: editingDisabled
+                                isDisabled: disableIPv6Locked
                             )
 
                             TVSettingsToggleRow(
                                 icon: "arrow.triangle.branch",
-                                title: "Force Relay",
-                                subtitle: subtitle("Force all connections through relay servers", managed: editingDisabled),
+                                title: String(localized: "Force Relay"),
+                                subtitle: subtitle(String(localized: "Force all connections through relay servers"), managed: forceRelayLocked),
                                 isOn: Binding(
                                     get: { viewModel.forceRelayConnection },
                                     set: { newValue in
                                         viewModel.setForcedRelayConnection(isEnabled: newValue)
                                     }
                                 ),
-                                isDisabled: editingDisabled
+                                isDisabled: forceRelayLocked
                             )
                         }
 
-                        TVSettingsSection(title: "Security") {
+                        TVSettingsSection(title: String(localized: "Security")) {
                             TVSettingsRow(
                                 icon: "key.fill",
-                                title: "Pre-Shared Key",
+                                title: String(localized: "Pre-Shared Key"),
                                 subtitle: subtitle(
-                                    viewModel.presharedKeySecure ? "Configured" : "Not configured",
+                                    viewModel.presharedKeySecure ? String(localized: "Configured") : String(localized: "Not configured"),
                                     managed: pskManaged || editingDisabled
                                 ),
                                 action: (pskManaged || editingDisabled)
@@ -163,17 +233,33 @@ struct TVSettingsView: View {
                             )
                         }
 
-                        TVSettingsSection(title: "Info") {
+                        TVSettingsSection(title: String(localized: "Troubleshooting")) {
+                            TVSettingsToggleRow(
+                                icon: "doc.zipper",
+                                title: String(localized: "Remote Debug Bundles"),
+                                subtitle: subtitle(String(localized: "Let your administrator request a debug bundle from this device"),
+                                                   managed: remoteJobsLocked),
+                                isOn: Binding(
+                                    get: { viewModel.remoteJobsAllowed },
+                                    set: { newValue in
+                                        viewModel.setRemoteJobsAllowed(allowed: newValue)
+                                    }
+                                ),
+                                isDisabled: remoteJobsLocked
+                            )
+                        }
+
+                        TVSettingsSection(title: String(localized: "Info")) {
                             TVSettingsRow(
                                 icon: "qrcode.viewfinder",
-                                title: "Documentation",
-                                subtitle: "Scan QR code to visit docs.netbird.io",
+                                title: String(localized: "Documentation"),
+                                subtitle: String(localized: "Scan QR code to visit docs.netbird.io"),
                                 action: { showDocsQRCode = true }
                             )
 
                             TVSettingsInfoRow(
                                 icon: "info.circle.fill",
-                                title: "Version",
+                                title: String(localized: "Version"),
                                 subtitle: "\(appVersion) (core \(goVersion))"
                             )
                         }
@@ -200,15 +286,20 @@ struct TVSettingsView: View {
             viewModel.refreshMDMRestrictions()
             // Load settings from storage to sync UI with actual values
             viewModel.loadRosenpassSettings()
+            viewModel.loadMLKEMSettings()
             viewModel.loadPreSharedKey()
             viewModel.loadIPv6Settings()
+            viewModel.loadRemoteJobsSettings()
         }
         .sheet(isPresented: $showDocsQRCode) {
             TVQRCodeSheet(
                 url: "https://docs.netbird.io",
-                title: "Documentation",
-                subtitle: "Scan this QR code to visit our docs"
+                title: String(localized: "Documentation"),
+                subtitle: String(localized: "Scan this QR code to visit our docs")
             )
+        }
+        .fullScreenCover(isPresented: $showLanguagePicker) {
+            TVLanguagePickerView()
         }
         .fullScreenCover(isPresented: $showPreSharedKeyAlert) {
             TVPreSharedKeyAlert(
@@ -485,7 +576,7 @@ struct TVChangeServerAlert: View {
                 HStack(spacing: 40) {
                     // Cancel button
                     TVAlertButton(
-                        title: "Cancel",
+                        title: String(localized: "Cancel"),
                         style: .outlined,
                         isFocused: focusedButton == .cancel,
                         action: { viewModel.showChangeServerAlert = false }
@@ -494,7 +585,7 @@ struct TVChangeServerAlert: View {
 
                     // Confirm button
                     TVAlertButton(
-                        title: "Confirm",
+                        title: String(localized: "Confirm"),
                         style: .filled(Color.red),
                         isFocused: focusedButton == .confirm,
                         action: {
@@ -566,7 +657,7 @@ struct TVOnDemandDisconnectAlert: View {
 
                 HStack(spacing: 40) {
                     TVAlertButton(
-                        title: "Cancel",
+                        title: String(localized: "Cancel"),
                         style: .outlined,
                         isFocused: focusedButton == .cancel,
                         action: { viewModel.showOnDemandDisconnectAlert = false }
@@ -574,7 +665,7 @@ struct TVOnDemandDisconnectAlert: View {
                     .focused($focusedButton, equals: .cancel)
 
                     TVAlertButton(
-                        title: "Turn Off & Disconnect",
+                        title: String(localized: "Turn Off & Disconnect"),
                         style: .filled(Color.red),
                         isFocused: focusedButton == .disconnect,
                         action: {
@@ -633,7 +724,7 @@ struct TVRosenpassChangedAlert: View {
                     .font(.system(size: 40, weight: .bold))
                     .foregroundColor(TVColors.textAlert)
 
-                Text("Rosenpass settings have changed. Reconnect to apply the new security settings.")
+                Text("Post-quantum settings have changed. Reconnect to apply the new security settings.")
                     .font(.system(size: 24))
                     .foregroundColor(TVColors.textAlert)
                     .multilineTextAlignment(.center)
@@ -642,7 +733,7 @@ struct TVRosenpassChangedAlert: View {
                 HStack(spacing: 40) {
                     // Later button
                     TVAlertButton(
-                        title: "Later",
+                        title: String(localized: "Later"),
                         style: .outlined,
                         isFocused: focusedButton == .later,
                         action: { viewModel.showRosenpassChangedAlert = false }
@@ -651,7 +742,7 @@ struct TVRosenpassChangedAlert: View {
 
                     // Reconnect button
                     TVAlertButton(
-                        title: "Reconnect",
+                        title: String(localized: "Reconnect"),
                         style: .filled(Color.blue),
                         isFocused: focusedButton == .reconnect,
                         action: {
@@ -744,7 +835,7 @@ struct TVPreSharedKeyAlert: View {
                 HStack(spacing: 30) {
                     // Cancel button
                     TVPreSharedKeyButton(
-                        title: "Cancel",
+                        title: String(localized: "Cancel"),
                         color: nil,
                         action: { isPresented = false }
                     )
@@ -752,7 +843,7 @@ struct TVPreSharedKeyAlert: View {
                     // Remove button (only if key is configured)
                     if viewModel.presharedKeySecure {
                         TVPreSharedKeyButton(
-                            title: "Remove",
+                            title: String(localized: "Remove"),
                             color: .red,
                             action: {
                                 viewModel.removePreSharedKey()
@@ -763,7 +854,7 @@ struct TVPreSharedKeyAlert: View {
 
                     // Save button
                     TVPreSharedKeyButton(
-                        title: "Save",
+                        title: String(localized: "Save"),
                         color: (isInvalid || keyText.isEmpty) ? .gray : .green,
                         action: {
                             if !isInvalid && !keyText.isEmpty {

@@ -266,7 +266,7 @@ struct ProfilesListView: View {
         // switch rejected by the Go manager.
         viewModel.refreshMDMRestrictions()
         guard !profilesManaged else {
-            errorMessage = "Profile management is disabled by your organization."
+            errorMessage = String(localized: "Profile management is disabled by your organization.")
             showErrorAlert = true
             return
         }

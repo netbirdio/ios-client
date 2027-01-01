@@ -6,6 +6,8 @@
 //
 
 struct GlobalConstants {
+    static let setupKeyPlaceholder = "0EF79C2F-DEE1-419B-BFC8-1BF529332998"
+
     #if os(tvOS)
     static let userPreferencesSuiteName = "group.io.netbird.app.tv"
     #else
@@ -25,6 +27,10 @@ struct GlobalConstants {
     static let keyWidgetVPNStatus = "netbird.widget.vpnStatus"
     static let keyWidgetIP = "netbird.widget.ip"
     static let keyWidgetFQDN = "netbird.widget.fqdn"
+    // Login-required state for the widget and Control Center. The app clears
+    // keyLoginRequired once it has seen it, so the widget keeps its own copy:
+    // set with keyLoginRequired, cleared only when the tunnel connects again.
+    static let keyWidgetLoginRequired = "netbird.widget.loginRequired"
     // Active profile paths stored by the main app so the widget intent can
     // start the tunnel without the main app running (mirrors WidgetConstants).
     static let keyWidgetActiveConfigPath = "netbird.widget.activeConfigPath"
@@ -58,6 +64,15 @@ struct GlobalConstants {
     /// UserDefaults.didChangeNotification is process-local and cannot tell a
     /// running extension anything; this crosses the process boundary.
     static let darwinNotificationMDMPolicyChanged = "io.netbird.mdm.policyChanged"
+
+    /// Darwin notification posted by the network extension whenever the core's
+    /// network map moves: a sync was applied, a route gained or lost its routing
+    /// peer, a peer's connection state flipped. The routes only exist in the
+    /// extension process, and the app's read on `.connected` lands before the
+    /// first network map has arrived, so without this the app would never learn
+    /// that there is something to re-read. Carries no payload; the app answers
+    /// it with a GetRoutes round-trip.
+    static let darwinNotificationNetworkMapChanged = "io.netbird.networkMapChanged"
 
     // Local notification identifiers
     static let notificationLoginRequired = "netbird.login.required"

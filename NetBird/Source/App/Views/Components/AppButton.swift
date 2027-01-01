@@ -8,11 +8,11 @@
 import SwiftUI
 
 struct AppButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let style: Style
     let action: () -> Void
 
-    init(_ title: String, style: Style = .default, action: @escaping () -> Void) {
+    init(_ title: LocalizedStringKey, style: Style = .default, action: @escaping () -> Void) {
         self.title = title
         self.style = style
         self.action = action

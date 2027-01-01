@@ -15,10 +15,10 @@ enum WidgetVPNStatus: String {
 
     var displayText: String {
         switch self {
-        case .connected: return "Connected"
-        case .connecting: return "Connecting..."
-        case .disconnecting: return "Disconnecting..."
-        case .disconnected: return "Disconnected"
+        case .connected: return String(localized: "Connected")
+        case .connecting: return String(localized: "Connecting...")
+        case .disconnecting: return String(localized: "Disconnecting...")
+        case .disconnected: return String(localized: "Disconnected")
         }
     }
 
@@ -59,8 +59,20 @@ struct VPNStatusEntry: TimelineEntry {
     /// True when NE was mid-transition at load time (shown status is stale).
     /// Used by the timeline provider to schedule a short-interval refresh.
     var neWasTransitioning: Bool = false
+    /// On Demand armed on the VPN profile, as iOS holds it.
+    var onDemandEnabled: Bool = false
 
     var isConnected: Bool { status == .connected }
+
+    var tapAction: WidgetTapAction {
+        WidgetTapAction.resolve(
+            isConnected: isConnected,
+            isTransitioning: status.isTransitioning,
+            needsAppSetup: needsAppSetup,
+            loginRequired: loginRequired,
+            onDemandEnabled: onDemandEnabled
+        )
+    }
 
     /// Deep-link URL for the pre-iOS 17 `Link` fallback.
     /// Mirrors the routing logic in `WidgetActionButton` so both paths stay in sync.

@@ -34,7 +34,7 @@ class AddProfileViewModel: ObservableObject {
 
         // 2. Get config path for the new profile (by ID)
         guard let configPath = ProfileManager.shared.configPath(forID: profile.id) else {
-            profileError = "Unable to access profile directory"
+            profileError = String(localized: "Unable to access profile directory")
             try? ProfileManager.shared.removeProfile(id: profile.id)
             return
         }

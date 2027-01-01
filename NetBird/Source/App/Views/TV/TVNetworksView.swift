@@ -185,7 +185,7 @@ struct TVNetworkCard: View {
     private var routeDisplayText: String {
         if let domains = route.domains, !domains.isEmpty {
             if domains.count > 2 {
-                return "\(domains.count) Domains"
+                return String(localized: "\(domains.count) Domains")
             }
             return domains.map { $0.domain }.joined(separator: ", ")
         }
@@ -238,8 +238,8 @@ struct TVNoNetworksView: View {
         .sheet(isPresented: $showDocsQR) {
             TVQRCodeSheet(
                 url: "https://docs.netbird.io/how-to/networks",
-                title: "Network Resources",
-                subtitle: "Scan this QR code to visit our docs"
+                title: String(localized: "Network Resources"),
+                subtitle: String(localized: "Scan this QR code to visit our docs")
             )
         }
     }

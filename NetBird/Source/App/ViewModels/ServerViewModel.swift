@@ -102,8 +102,8 @@ class ServerViewModel : ObservableObject {
     }
 
     private func handleSdkErrorMessage(errorMessage: String) {
-        let reviewUrl = "Review the URL:\n\(errorMessage)"
-        let reviewSetupKey = "Review the setup key:\n\(errorMessage)"
+        let reviewUrl = String(localized: "Review the URL:\n\(errorMessage)")
+        let reviewSetupKey = String(localized: "Review the setup key:\n\(errorMessage)")
 
         if errorMessage.localizedCaseInsensitiveContains("dial context: context deadline exceeded") {
             viewErrors.urlError = reviewUrl
@@ -149,7 +149,7 @@ class ServerViewModel : ObservableObject {
         let isUrlInvalid = isUrlInvalid(url: managementServerUrl)
 
         if isUrlInvalid {
-            viewErrors.urlError = "Invalid URL format"
+            viewErrors.urlError = String(localized: "Invalid URL format")
             // error state emitted, enable UI here
             isUiEnabled = true
             return
@@ -190,7 +190,7 @@ class ServerViewModel : ObservableObject {
                             self?.isOperationSuccessful = true
                             #else
                             self?.isUiEnabled = true
-                            self?.viewErrors.ssoNotSupportedError = "SSO isn't available for the provided server, register this device with a setup key"
+                            self?.viewErrors.ssoNotSupportedError = String(localized: "SSO isn't available for the provided server, register this device with a setup key")
                             #endif
                         }
                         continuation.resume()
@@ -254,11 +254,11 @@ class ServerViewModel : ObservableObject {
         let isUrlInvalid = isUrlInvalid(url: managementServerUrl)
 
         if isUrlInvalid {
-            viewErrors.urlError = "Invalid URL format"
+            viewErrors.urlError = String(localized: "Invalid URL format")
         }
 
         if isSetupKeyInvalid {
-            viewErrors.setupKeyError = "Invalid setup key format"
+            viewErrors.setupKeyError = String(localized: "Invalid setup key format")
         }
 
         if isSetupKeyInvalid || isUrlInvalid {

@@ -25,6 +25,13 @@ struct MDMRestrictions: Equatable {
         var wireguardPort: Bool = false
         var rosenpassEnabled: Bool = false
         var rosenpassPermissive: Bool = false
+        var mlkemEnabled: Bool = false
+        var mlkemStrict: Bool = false
+        /// The policy turns the feature on, as opposed to only managing it;
+        /// false also when the key is not managed. ML-KEM and Rosenpass cannot
+        /// run together, so a feature forced on locks the other one off.
+        var mlkemForcedOn: Bool = false
+        var rosenpassForcedOn: Bool = false
         var disableClientRoutes: Bool = false
         var disableServerRoutes: Bool = false
         var allowServerSSH: Bool?
@@ -34,10 +41,23 @@ struct MDMRestrictions: Equatable {
         var disableMetricsCollection: Bool = false
         var splitTunnelMode: Bool = false
         var splitTunnelApps: Bool = false
+        var remoteJobsAllowed: Bool = false
+        var disableIPv6: Bool = false
+        var forceRelay: Bool = false
         /// Tri-state, like `allowServerSSH`: nil means the key is not managed,
         /// and an explicit false means the section is allowed - only true
         /// hides it.
         var disableAdvancedView: Bool?
+
+        /// True when the policy manages ML-KEM and keeps it off.
+        var mlkemForcedOff: Bool { mlkemEnabled && !mlkemForcedOn }
+
+        /// True when the policy manages Rosenpass and keeps it off.
+        var rosenpassForcedOff: Bool { rosenpassEnabled && !rosenpassForcedOn }
+
+        /// True when the policy forces Rosenpass on and leaves ML-KEM unmanaged:
+        /// the engine then keeps ML-KEM off. A policy forcing both on runs ML-KEM.
+        var rosenpassKeepsMLKEMOff: Bool { rosenpassForcedOn && !mlkemEnabled }
 
         /// True when a management URL is enforced by policy.
         var managesManagementURL: Bool { !managementURL.isEmpty }
@@ -86,7 +106,9 @@ extension MDMRestrictions.Fields: Decodable {
              rosenpassPermissive, disableClientRoutes, disableServerRoutes,
              allowServerSSH, disableAutoConnect, disableAutostart, blockInbound,
              disableMetricsCollection, splitTunnelMode, splitTunnelApps,
-             disableAdvancedView
+             disableAdvancedView, disableIPv6, forceRelay, mlkemEnabled,
+             mlkemStrict, mlkemForcedOn, rosenpassForcedOn
+        case remoteJobsAllowed = "allowRemoteJobs"
     }
 
     init(from decoder: Decoder) throws {
@@ -99,6 +121,10 @@ extension MDMRestrictions.Fields: Decodable {
         wireguardPort = try flag(.wireguardPort)
         rosenpassEnabled = try flag(.rosenpassEnabled)
         rosenpassPermissive = try flag(.rosenpassPermissive)
+        mlkemEnabled = try flag(.mlkemEnabled)
+        mlkemStrict = try flag(.mlkemStrict)
+        mlkemForcedOn = try flag(.mlkemForcedOn)
+        rosenpassForcedOn = try flag(.rosenpassForcedOn)
         disableClientRoutes = try flag(.disableClientRoutes)
         disableServerRoutes = try flag(.disableServerRoutes)
         // Tri-state: absent and JSON null both mean "not managed".
@@ -109,6 +135,9 @@ extension MDMRestrictions.Fields: Decodable {
         disableMetricsCollection = try flag(.disableMetricsCollection)
         splitTunnelMode = try flag(.splitTunnelMode)
         splitTunnelApps = try flag(.splitTunnelApps)
+        remoteJobsAllowed = try flag(.remoteJobsAllowed)
+        disableIPv6 = try flag(.disableIPv6)
+        forceRelay = try flag(.forceRelay)
         // Tri-state: absent and JSON null both mean "not managed".
         disableAdvancedView = try c.decodeIfPresent(Bool.self, forKey: .disableAdvancedView)
     }
@@ -178,7 +207,7 @@ extension MDMRestrictions {
 
     /// One wording for a policy refusal, so the app cannot drift into several
     /// phrasings of the same condition.
-    static let managedSettingMessage = "This setting is managed by your organization and cannot be changed."
+    static let managedSettingMessage = String(localized: "This setting is managed by your organization and cannot be changed.")
 
     /// Turns a rejected commit into something the user can act on.
     ///

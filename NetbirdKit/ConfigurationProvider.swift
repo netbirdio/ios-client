@@ -23,10 +23,29 @@ protocol ConfigurationProvider {
     /// Whether Rosenpass permissive mode is enabled (allows non-Rosenpass peers)
     var rosenpassPermissive: Bool { get set }
 
+    // MARK: - ML-KEM Settings
+
+    /// Whether the ML-KEM post-quantum key exchange is enabled
+    var mlkemEnabled: Bool { get set }
+
+    /// Whether ML-KEM blocks traffic to peers without a post-quantum key
+    var mlkemStrict: Bool { get set }
+
     // MARK: - IPv6
 
     /// Whether IPv6 overlay addressing is disabled
     var disableIPv6: Bool { get set }
+
+    // MARK: - Force Relay
+
+    /// The force relay value a policy enforces. The user's own choice lives in
+    /// UserDefaults and reaches the daemon as NB_FORCE_RELAY.
+    var enforcedForceRelay: Bool { get }
+
+    // MARK: - Remote Jobs
+
+    /// Whether management may run remote jobs (debug bundle requests) on this peer
+    var remoteJobsAllowed: Bool { get set }
 
     // MARK: - Pre-Shared Key
 
@@ -101,6 +120,38 @@ final class iOSConfigurationProvider: ConfigurationProvider {
         }
     }
 
+    // MARK: - ML-KEM
+
+    var mlkemEnabled: Bool {
+        get {
+            var result = ObjCBool(false)
+            do {
+                try preferences.getMLKEMEnabled(&result)
+            } catch {
+                print("ConfigurationProvider: Failed to read mlkemEnabled - \(error)")
+            }
+            return result.boolValue
+        }
+        set {
+            preferences.setMLKEMEnabled(newValue)
+        }
+    }
+
+    var mlkemStrict: Bool {
+        get {
+            var result = ObjCBool(false)
+            do {
+                try preferences.getMLKEMStrict(&result)
+            } catch {
+                print("ConfigurationProvider: Failed to read mlkemStrict - \(error)")
+            }
+            return result.boolValue
+        }
+        set {
+            preferences.setMLKEMStrict(newValue)
+        }
+    }
+
     // MARK: - IPv6
 
     var disableIPv6: Bool {
@@ -115,6 +166,35 @@ final class iOSConfigurationProvider: ConfigurationProvider {
         }
         set {
             preferences.setDisableIPv6(newValue)
+        }
+    }
+
+    // MARK: - Force Relay
+
+    var enforcedForceRelay: Bool {
+        var result = ObjCBool(false)
+        do {
+            try preferences.getForceRelay(&result)
+        } catch {
+            print("ConfigurationProvider: Failed to read forceRelay - \(error)")
+        }
+        return result.boolValue
+    }
+
+    // MARK: - Remote Jobs
+
+    var remoteJobsAllowed: Bool {
+        get {
+            var result = ObjCBool(false)
+            do {
+                try preferences.getRemoteJobsAllowed(&result)
+            } catch {
+                print("ConfigurationProvider: Failed to read remoteJobsAllowed - \(error)")
+            }
+            return result.boolValue
+        }
+        set {
+            preferences.setRemoteJobsAllowed(newValue)
         }
     }
 
@@ -223,16 +303,48 @@ final class tvOSConfigurationProvider: ConfigurationProvider {
         }
     }
 
+    // MARK: - ML-KEM
+
+    var mlkemEnabled: Bool {
+        get { extractJSONBool(field: "MLKEMEnabled") ?? false }
+        set {
+            guard newValue != mlkemEnabled else { return }
+            guard !policyRefuses("mlkemEnabled", managedBy: { $0.mlkemEnabled }) else { return }
+            updateJSONField(field: "MLKEMEnabled", value: newValue)
+        }
+    }
+
+    var mlkemStrict: Bool {
+        get { extractJSONBool(field: "MLKEMStrict") ?? false }
+        set {
+            guard newValue != mlkemStrict else { return }
+            guard !policyRefuses("mlkemStrict", managedBy: { $0.mlkemStrict }) else { return }
+            updateJSONField(field: "MLKEMStrict", value: newValue)
+        }
+    }
+
     // MARK: - IPv6
 
     var disableIPv6: Bool {
         get { extractJSONBool(field: "DisableIPv6") ?? false }
         set {
             guard newValue != disableIPv6 else { return }
-            // No MDM key of its own; only the blanket settings gate applies.
-            guard !policyRefuses("disableIPv6", managedBy: { _ in false }) else { return }
+            guard !policyRefuses("disableIPv6", managedBy: { $0.disableIPv6 }) else { return }
             updateJSONField(field: "DisableIPv6", value: newValue)
         }
+    }
+
+    // MARK: - Force Relay
+
+    // The tvOS provider reads the profile file, which never holds a policy
+    // value, so a locked switch shows the profile setting here.
+    var enforcedForceRelay: Bool { extractJSONBool(field: "ForceRelay") ?? false }
+
+    // MARK: - Remote Jobs
+
+    var remoteJobsAllowed: Bool {
+        get { extractJSONBool(field: "RemoteJobsAllowed") ?? false }
+        set { updateJSONField(field: "RemoteJobsAllowed", value: newValue) }
     }
 
     // MARK: - Pre-Shared Key

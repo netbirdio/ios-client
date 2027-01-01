@@ -48,13 +48,13 @@ struct iOSConnectionView: View {
                         )
                         .padding(.vertical, 12)
 
-                        Text(viewModel.extensionStateText)
+                        Text(viewModel.localizedExtensionStateText)
                             .font(.custom("InterVariable", size: 18))
                             .fontWeight(.bold)
                             .foregroundColor(Color("TextPrimary"))
 
                         VStack(spacing: 15) {
-                            Text(fqdnCopied ? "Copied" : viewModel.fqdn)
+                            Text(fqdnCopied ? String(localized: "Copied") : viewModel.fqdn)
                                 .font(.custom("JetBrainsMono-Regular", size: 15))
                                 .foregroundColor(Color("TextPrimary"))
                                 .lineLimit(1)
@@ -218,13 +218,9 @@ struct iOSConnectionView: View {
             }
 
         case .closed:
-            if adapter.loginSucceeded {
-                print("Finish login")
-                // The SDK just completed the management login, so the extension can
-                // skip its own needs-login check (one Login RPC) when it starts.
-                adapter.startVPNConnection(loginVerified: true)
-                return
-            }
+            // The adapter closes the browser and starts the VPN when the SDK reports
+            // success, so a success seen here has nothing left to do.
+            if adapter.loginSucceeded { return }
             // Ambiguous: the user may have cancelled, or closed the SDK's success
             // page while registration was still running. Never start the VPN here —
             // that would launch the extension, trip its needs-login path and pop a
@@ -241,7 +237,7 @@ struct iOSConnectionView: View {
     @ViewBuilder
     private func addressRow(value: String, copied: Binding<Bool>) -> some View {
         HStack {
-            Text(copied.wrappedValue ? "Copied" : (value.isEmpty ? "—" : value))
+            Text(copied.wrappedValue ? String(localized: "Copied") : (value.isEmpty ? "—" : value))
                 .font(.custom("JetBrainsMono-Regular", size: 14))
                 .foregroundColor(Color("TextPrimary"))
                 .lineLimit(1)
