@@ -4,26 +4,34 @@ import SwiftUI
 
 struct LanguagePickerView: View {
     @ObservedObject private var store = AppLanguageStore.shared
+    @State private var showRestartAlert = false
 
     var body: some View {
         List {
             Section {
                 row(title: String(localized: "System default"), selected: store.selectedTag == nil) {
-                    store.select(nil)
+                    select(nil)
                 }
                 ForEach(AppLanguage.supported) { language in
                     row(title: language.nativeName, selected: store.isSelected(language)) {
-                        store.select(language)
+                        select(language)
                     }
-                }
-            } footer: {
-                if store.needsRestart {
-                    Text("Close and reopen NetBird to use the new language.")
                 }
             }
         }
         .navigationTitle("Display Language")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Display Language", isPresented: $showRestartAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Close and reopen NetBird to use the new language.")
+        }
+    }
+
+    private func select(_ language: AppLanguage?) {
+        let previous = store.selectedTag
+        store.select(language)
+        showRestartAlert = store.selectedTag != previous && store.needsRestart
     }
 
     private func row(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
